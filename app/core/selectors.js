@@ -427,9 +427,10 @@ export function taskDueSoon(state, today = todayISO()) {
     .sort((a, b) => String(a.dueAt).localeCompare(String(b.dueAt)) || (a.priority || 0) - (b.priority || 0));
 }
 
-export function tasksWithSlotToday(state, today = todayISO()) {
+export function tasksWithSlotToday(state) {
+  // Tasks carry a slot (HH:MM) but no scheduled date, so slotted open tasks are the slot set.
   return openTasks(state)
-    .filter((task) => task.scheduledStart === today)
+    .filter((task) => task.scheduledStart && task.scheduledEnd)
     .sort((a, b) => String(a.scheduledStart).localeCompare(String(b.scheduledStart)));
 }
 
