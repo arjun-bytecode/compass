@@ -59,12 +59,12 @@ export function tasksSection(domain, state) {
   const tasks = tasksForDomain(state, domain);
   if (!tasks.length) {
     return html`<section class="card">
-      ${cardHead(domain + ' tasks', { sub: 'Tasks for this domain' })}
+      ${cardHead('Tasks', { sub: 'Tasks for this domain' })}
       ${emptyState({ icon: 'check', title: 'No tasks here', body: 'Create one from chat, like "schedule task: Finish report by friday".' })}
     </section>`;
   }
   return html`<section class="card">
-    ${cardHead(domain + ' tasks', { sub: 'Tasks for this domain' })}
+    ${cardHead('Tasks', { sub: 'Tasks for this domain' })}
     <div class="card-body stack">
       ${tasks.map((task) => html`<div class="row">
         <div class="row-main">

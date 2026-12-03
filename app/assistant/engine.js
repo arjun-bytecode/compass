@@ -89,10 +89,14 @@ const HEALTH_WORDS = /\b(gym|workout|worked out|work out|lift|lifting|weights?|r
 const TASK_COMMAND_RE = /^\s*(?:schedule task|create task|add task)\s*[:\-]?\s*(.*)$/i;
 const FOOD_LOG_RE = /^\s*(?:log|ate|had|food)\s+(\d+(?:\.\d+)?)\s+(.+)$/i;
 const FOOD_QTY_RE = /^\s*(?:log|ate|had|food)\s+(\d+(?:\.\d+)?)\s*$/i;
-const FOOD_WORD_RE = /\b(apple|banana|bread|rice|milk|chicken breast|egg|orange|potato|tomato|salad|pasta|coffee|yoghurt|yogurt)\b/i;
+const FOOD_WORD_RE = /\b(apple|banana|bread|rice|milk|chicken breast|egg|orange|potato|tomato|salad|pasta|coffee|yoghurt|yogurt)s?\b/i;
 
 function isFoodTrigger(text) {
-  return /^(?:log|ate|had|food)\s+\d/i.test(text) || (/^\d+\s/.test(text) && FOOD_WORD_RE.test(text));
+  return (
+    /^(?:log|ate|had|food)\s+\d/i.test(text) ||
+    (/^\d+\s/.test(text) && FOOD_WORD_RE.test(text)) ||
+    (/^(?:log|ate|had)\s+/.test(text) && FOOD_WORD_RE.test(text))
+  );
 }
 
 function clockToHHMM(raw) {
@@ -143,13 +147,13 @@ function inferTaskDomain(text, state) {
   if (/\b(goal|milestone)\b/i.test(text)) return 'goals';
   if (/\b(book|reading|novel)\b/i.test(text)) return 'books';
   if (/\b(gym|health|run|sleep|diet|nutrition)\b/i.test(text)) return 'health';
-  const course = matchEntity(text, state.courses || [], { fields: ['title', 'code'], codeField: 'code', threshold: 2 })?.item;
+  const course = matchEntity(text, state.courses || [], { fields: ['title', 'code'], codeField: 'code', threshold: 4 })?.item;
   if (course) return 'classes';
-  const project = matchEntity(text, state.projects || [], { fields: ['title'], codeField: '', threshold: 2 })?.item;
+  const project = matchEntity(text, state.projects || [], { fields: ['title'], codeField: '', threshold: 4 })?.item;
   if (project) return 'projects';
-  const goal = matchEntity(text, state.goals || [], { fields: ['title'], codeField: '', threshold: 2 })?.item;
+  const goal = matchEntity(text, state.goals || [], { fields: ['title'], codeField: '', threshold: 4 })?.item;
   if (goal) return 'goals';
-  const book = matchEntity(text, state.books || [], { fields: ['title'], codeField: '', threshold: 2 })?.item;
+  const book = matchEntity(text, state.books || [], { fields: ['title'], codeField: '', threshold: 4 })?.item;
   if (book) return 'books';
   return null;
 }
@@ -191,7 +195,19 @@ function taskFromParsed(parsed, domain) {
 
 function taskHandler(text, raw, state, today) {
   const parsed = parseTask(text);
-  if (!parsed || !parsed.title) return ask('What is the task? Try "schedule task: Finish report by friday" or "schedule task: Team meeting at 2pm for 30 min".');
+  if (!parsed || !parsed.title) {
+    const by = String(text).match(/\s+by\s+(.+)$/i);
+    const due = by ? parseDate(by[1]).due : null;
+    const slot = taskSlotFrom(text);
+    return pause('What should the task be called?', {
+      missing: 'task-title',
+      values: {
+        dueAt: due || '',
+        scheduledStart: slot ? slot.start : '',
+        scheduledEnd: slot ? slot.end : '',
+      },
+    });
+  }
   const domain = inferTaskDomain(text, state) || 'classes';
   const action = taskFromParsed(parsed, domain);
   action.confirm = true;
@@ -208,17 +224,25 @@ function parseFoodIntent(text) {
   if (match) return { quantity: Number(match[1]), foodName: match[2].trim() };
   match = String(text).match(FOOD_QTY_RE);
   if (match) return { quantity: Number(match[1]), foodName: '' };
+  match = String(text).match(/^\s*(?:log|ate|had|food)\s+(.+)$/i);
+  if (match) return { quantity: null, foodName: match[1].trim() };
   return null;
 }
 
 function foodHandler(text, raw, state, today) {
   const parsed = parseFoodIntent(text);
   if (!parsed || !parsed.foodName) return null;
+  const mealType = /breakfast|lunch|dinner|snack/.exec(text)?.[0]?.toLowerCase() || 'snack';
   const entry = lookupFood(parsed.foodName);
   if (!entry) {
     return ask(`I do not know "${parsed.foodName}". Known foods: ${knownFoods().join(', ')}.`);
   }
-  const mealType = /breakfast|lunch|dinner|snack/.exec(text)?.[0]?.toLowerCase() || 'snack';
+  if (!parsed.quantity) {
+    return pause(`How much ${entry.name.toLowerCase()}? Give a number, for example 2.`, {
+      missing: 'food-quantity',
+      values: { foodName: entry.name, mealType, date: today },
+    });
+  }
   return result(`Logged ${parsed.quantity} ${entry.name.toLowerCase()}.`, [
     {
       type: 'food.log',
@@ -231,17 +255,64 @@ function foodHandler(text, raw, state, today) {
   ]);
 }
 
+function conversationClear() {
+  return { type: 'chat.setContext', missing: null };
+}
+
+function pause(reply, conversation) {
+  return result(reply, [
+    {
+      type: 'chat.setContext',
+      missing: conversation.missing,
+      values: conversation.values || {},
+    },
+  ]);
+}
+
 function resumeConversation(conversation, raw, state) {
-  if (conversation.missing === 'task-domain') {
-    const task = conversation.values && conversation.values.task ? conversation.values.task : null;
-    if (!task || !task.title) return ask('What is the task?');
-    const domain = inferTaskDomain(normalise(raw), state) || 'classes';
-    const action = taskFromParsed(task, domain);
+  const values = conversation.values || {};
+
+  if (conversation.missing === 'task-title') {
+    const title = capitalise(
+      String(raw)
+        .replace(/^[\s"']+|[\s"'.?!]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+    if (!title) return ask('What should the task be called?');
+    const domain = inferTaskDomain(`${title} ${raw}`, state) || 'classes';
+    const slot = values.scheduledStart
+      ? { start: values.scheduledStart, end: values.scheduledEnd }
+      : null;
+    const action = taskFromParsed({ title, dueAt: values.dueAt || null, slot }, domain);
     action.confirm = true;
-    return result(`Completed the task "${task.title}" with domain ${domain}.`, [action]);
+    const lines = [`Task "${title}"`, `Domain: ${domain}`];
+    if (values.dueAt) lines.push(`Due ${values.dueAt}`);
+    if (slot) lines.push(`${slot.start} to ${slot.end}`);
+    return result(lines.join(' \u00b7 ') + '.', [action, conversationClear()]);
   }
+
+  if (conversation.missing === 'food-quantity') {
+    const match = String(raw).match(/\d+(?:\.\d+)?/);
+    const quantity = match ? Number(match[0]) : 0;
+    const name = String(values.foodName || 'food').toLowerCase();
+    if (!quantity) return ask(`How much ${name}? Give a number, for example 2.`);
+    return result(`Logged ${quantity} ${name}.`, [
+      {
+        type: 'food.log',
+        date: values.date || toISO(new Date()),
+        foodName: values.foodName,
+        quantity,
+        unit: 'g',
+        mealType: values.mealType || 'snack',
+      },
+      conversationClear(),
+    ]);
+  }
+
   return null;
 }
+
 const READING_WORDS = /\b(read|reading|pages?|book|novel|chapter|shelf)\b/;
 const STUDY_WORDS = /\b(stud(y|ied|ying|ies)|revis(e|ed|ing)|cram|crammed|prep|prepped|preparing|practice)\b/;
 const ASSIGNMENT_WORDS = /\b(exam|quiz|assignment|homework|hw|essay|report|presentation|submission|deadline|midterm|viva|lab)\b|\bdue\b/;

@@ -51,7 +51,7 @@ The UI always states which layer answered.
 | FR-ASST-11 | Suggested prompts adapt to state (for example, an assignment due tomorrow yields a "log study for it" prompt). |
 | FR-ASST-12 | Assistant history is capped (last 60 messages) and persisted with the rest of the state. |
 | FR-ASST-13 | One-step undo of the last assistant-logged action: the drawer shows an Undo control on the reply that applied it, and activating it restores the store (data and transcript) to the state before that turn. |
-| FR-ASST-14 | Multi-turn conversation: when an intent is missing a detail (task domain, task title, food name or quantity), the engine stores the pending clarification in `state.conversation` and continues the intended action when the next message supplies the missing detail. |
+| FR-ASST-14 | Multi-turn conversation: when an intent is missing a detail (task title, or food name or quantity), the engine stores the pending clarification in `state.conversation` and continues the intended action when the next message supplies the missing detail. Task domain is never asked for; it defaults to classes (FR-TASKS-04). |
 | FR-ASST-15 | Actions proposed by the assistant are shown as confirmation cards with a one-click Confirm before they are written to the store; until confirmed, no action is applied. |
 | FR-ASST-16 | The assistant has read access to the live state across all tabs and answers advice computed from selectors (due tasks, daily nutrition totals, reading pace against book goals, gym days against calorie totals). |
 
@@ -87,7 +87,7 @@ The UI always states which layer answered.
 - **AC-ASST-09** A model action with an unknown course id is rejected by validation and reported in the reply chips.
 - **AC-ASST-10** After a successful assistant turn, an Undo control appears on that reply; activating it reverts every action from that turn and removes the turn from the transcript, and is then unavailable until the next assistant turn.
 - **AC-ASST-11** "schedule task: Finish report by friday" proposes a task.create action for a task due Friday; confirming the card writes it, and the task appears in Today and the Classes tab.
-- **AC-ASST-12** A message that is only a follow-up ("CS201", "the project Portfolio site", "2 apples") continues the pending clarification from the previous turn instead of starting a new intent.
+- **AC-ASST-12** A message that is only a follow-up ("Finish the lab report" after "schedule task by friday", or "2" after "log apples") continues the pending clarification from the previous turn into the intended task.create or food.log action instead of starting a new intent.
 
 ## Non-functional
 

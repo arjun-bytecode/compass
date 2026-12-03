@@ -254,7 +254,10 @@ export function createAssistant(ctx) {
     const WRITE_TYPES = ['task.create', 'task.complete', 'food.log'];
     const confirmActions = actions.filter((a) => a && typeof a === 'object' && WRITE_TYPES.includes(a.type));
     const immediateActions = actions.filter((a) => !(a && typeof a === 'object' && WRITE_TYPES.includes(a.type)));
-    const applied = ctx.applyActions(immediateActions);
+    const contextActions = immediateActions.filter((a) => a && a.type === 'chat.setContext');
+    const visibleActions = immediateActions.filter((a) => !(a && a.type === 'chat.setContext'));
+    if (contextActions.length) ctx.applyActions(contextActions);
+    const applied = ctx.applyActions(visibleActions);
     if (applied.errors.length) {
       reply += `\n\nNot applied: ${applied.errors.join(' ')}`;
     }
