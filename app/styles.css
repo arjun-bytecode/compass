@@ -1798,6 +1798,15 @@ body.assistant-open { overflow: hidden; }
   --content-max: 1160px;
 }
 
+/* The read card paints its own accented surface, so the surface has to follow
+   the theme as well. Without this the light-mode cream gradient stays put in
+   dark theme and the flipped light ink tokens sit on it almost invisibly. */
+[data-theme="dark"] .brief {
+  border-color: #2c3d36;
+  background:
+    linear-gradient(135deg, #16231e 0%, var(--surface-2) 62%, var(--surface-3) 100%);
+}
+
 /* ------------------------------------------------------------------ 3D */
 
 .perspective { perspective: 1000px; }
