@@ -72,6 +72,7 @@ export function createAssistant(ctx) {
   let pending = false;
   let answeredBy = { source: 'local', model: '' };
   let pendingConfirmActions = [];
+  let pendingConfirmSnapshot = null;
 
   function describeAction(action) {
 
@@ -273,6 +274,7 @@ export function createAssistant(ctx) {
     refresh();
     if (confirmActions.length) {
       pendingConfirmActions = confirmActions;
+      pendingConfirmSnapshot = beforeTurn;
       renderConfirmCard(confirmActions);
     }
   }
@@ -315,7 +317,7 @@ export function createAssistant(ctx) {
       if (result.applied.length) {
         for (const item of result.applied) ctx.toast(item.text || '');
         if (typeof ctx.pushUndo === 'function') {
-          ctx.pushUndo(beforeTurn, result.applied.map((item) => item.text).join(' '));
+          ctx.pushUndo(pendingConfirmSnapshot, result.applied.map((item) => item.text).join(' '));
         }
       }
       if (result.errors.length) {
