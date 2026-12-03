@@ -167,6 +167,26 @@ requirement is missing here or missing from the code. Status reflects `main`.
 - [x] **T-REV-08** Single-pass aggregation and bounded percentages.
   Satisfies: NFR-REV-01, NFR-REV-02
 
+## T-GRADE — Grades
+
+- [x] **T-GRADE-01** Optional weight (0–100) and score/outOf on coursework, validated and clamped in the reducer; a blank score clears it.
+  Satisfies: FR-GRADE-01, FR-GRADE-02, AC-GRADE-06
+- [x] **T-GRADE-02** Weighted course grade selector with graded and remaining weight; ungraded items never contribute.
+  Satisfies: FR-GRADE-03, AC-GRADE-01, AC-GRADE-02, AC-GRADE-04
+- [x] **T-GRADE-03** One documented percentage → letter → 4.0 points scale constant.
+  Satisfies: FR-GRADE-06, AC-GRADE-05
+- [x] **T-GRADE-04** Course-card grade facts and a term grades table with covered weight, target grade and an over-100% weight warning.
+  Satisfies: FR-GRADE-04, AC-GRADE-03, AC-GRADE-07
+- [x] **T-GRADE-05** Term GPA projection over counted courses, naming the classes and credits left out.
+  Satisfies: FR-GRADE-05, AC-GRADE-03, AC-GRADE-05
+- [x] **T-GRADE-06** Record-a-grade dialog from a coursework row, plus grade fields in the coursework form.
+  Satisfies: FR-GRADE-02, NFR-GRADE-03
+- [x] **T-GRADE-07** Import normalisation of weight, score and outOf so a pasted backup cannot store strings or out-of-range values.
+  Satisfies: FR-GRADE-01, FR-GRADE-02, NFR-GRADE-02
+- [x] **T-GRADE-08** Show a score that has no weight on its coursework row, name it in the grades table, and warn in the record-a-grade dialog until a weight is set.
+  Satisfies: FR-GRADE-07, AC-GRADE-08, AC-GRADE-09
+  Satisfies: FR-GRADE-01, FR-GRADE-02, NFR-GRADE-02
+
 ## Open follow-ups (not built, intentionally)
 
 These are recorded so they are not mistaken for defects:
@@ -174,3 +194,5 @@ These are recorded so they are not mistaken for defects:
 - Bounded multi-turn clarification in the assistant (Spec 006, FR-ASST-14).
 - Multi-device sync and conflict handling (Spec 001 open question).
 - Calendar (`.ics`) import and reminder notifications — out of scope for v1.
+- Grade prediction and what-if maths, cumulative CGPA and editable/per-course grading
+  scales — see spec 009 non-goals.

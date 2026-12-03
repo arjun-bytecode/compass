@@ -1,6 +1,8 @@
 // Implements: FR-ACAD-02, FR-ACAD-07, FR-ACAD-08, FR-GOAL-06, FR-GOAL-07,
 // FR-READ-06, FR-READ-07, FR-HLTH-02, FR-HLTH-03, FR-HLTH-05, FR-REV-02,
-// FR-REV-03, FR-REV-05, NFR-REV-01, NFR-read-01
+// FR-REV-03, FR-REV-05, NFR-REV-01, NFR-read-01,
+// FR-GRADE-03, FR-GRADE-04, FR-GRADE-05, FR-GRADE-06, FR-GRADE-07,
+// NFR-GRADE-01, NFR-GRADE-02
 // Every number in the UI comes from here. No view computes its own totals.
 
 import {
@@ -454,4 +456,141 @@ export function nutritionTotalsForDate(state, date) {
     }
   }
   return totals;
+}
+
+/* -------------------------------------------------------------------- grades */
+
+// FR-GRADE-06: one documented scale, held here as a constant. It is never stored
+// with the student's data and it never guesses a grade that has not been marked.
+export const GRADE_SCALE = [
+  { min: 90, letter: 'A+', points: 4.0 },
+  { min: 85, letter: 'A', points: 4.0 },
+  { min: 80, letter: 'A-', points: 3.7 },
+  { min: 75, letter: 'B+', points: 3.3 },
+  { min: 70, letter: 'B', points: 3.0 },
+  { min: 65, letter: 'B-', points: 2.7 },
+  { min: 60, letter: 'C+', points: 2.3 },
+  { min: 55, letter: 'C', points: 2.0 },
+  { min: 50, letter: 'D', points: 1.0 },
+  { min: 0, letter: 'F', points: 0.0 },
+];
+
+export function gradeFromPercent(percent) {
+  if (percent === null || percent === undefined || !Number.isFinite(Number(percent))) return null;
+  const value = clamp(Number(percent), 0, 100);
+  return GRADE_SCALE.find((entry) => value >= entry.min) || GRADE_SCALE[GRADE_SCALE.length - 1];
+}
+
+/** The maximum marks for a coursework item, or 0 when none was set. */
+export function itemOutOf(item) {
+  const max = Number(item?.outOf);
+  return Number.isFinite(max) && max > 0 ? clamp(max, 0, 1000) : 0;
+}
+
+/** 0–100 weight; 0 means the item is not part of the course grade. */
+export function itemWeight(item) {
+  const weight = Number(item?.weight);
+  return Number.isFinite(weight) ? clamp(weight, 0, 100) : 0;
+}
+
+/** Marks earned, or null while the work is unmarked. */
+export function itemScore(item) {
+  const score = item?.score;
+  if (score === null || score === undefined || score === '') return null;
+  const value = Number(score);
+  if (!Number.isFinite(value)) return null;
+  const max = itemOutOf(item);
+  return max ? clamp(value, 0, max) : clamp(value, 0, 1000);
+}
+
+/** Percentage for one item, or null when it has no score or no maximum. */
+export function itemPercent(item) {
+  const max = itemOutOf(item);
+  const score = itemScore(item);
+  if (!max || score === null) return null;
+  return (score / max) * 100;
+}
+
+/**
+ * FR-GRADE-03: the current grade is the weight-weighted mean of the graded items.
+ * Ungraded items with a weight become remaining weight, not a zero.
+ * NFR-GRADE-01: no graded weight means null — never 0, NaN or Infinity.
+ */
+export function courseGrade(state, courseId) {
+  const items = (state.assignments || []).filter((item) => item.courseId === courseId);
+  const graded = [];
+  const ungraded = [];
+  const scoredWithoutWeight = [];
+  let plannedWeight = 0;
+  let gradedWeight = 0;
+  let weightedPercent = 0;
+
+  for (const item of items) {
+    const weight = itemWeight(item);
+    const percent = itemPercent(item);
+    plannedWeight += weight;
+    if (percent !== null && weight > 0) {
+      graded.push({ item, weight, percent });
+      gradedWeight += weight;
+      weightedPercent += percent * weight;
+    } else if (percent !== null) {
+      // FR-GRADE-07: a mark on an unweighted item is kept and reported, never dropped.
+      scoredWithoutWeight.push(item);
+    } else if (weight > 0) {
+      ungraded.push(item);
+    }
+  }
+
+  const percent = gradedWeight > 0 ? Math.round((weightedPercent / gradedWeight) * 10) / 10 : null;
+  const scale = gradeFromPercent(percent);
+
+  return {
+    percent,
+    letter: scale ? scale.letter : '',
+    points: scale ? scale.points : null,
+    plannedWeight: Math.round(plannedWeight * 10) / 10,
+    gradedWeight: Math.round(gradedWeight * 10) / 10,
+    remainingWeight: Math.max(0, Math.round((plannedWeight - gradedWeight) * 10) / 10),
+    graded,
+    ungraded,
+    scoredWithoutWeight,
+  };
+}
+
+export function courseGrades(state) {
+  return (state.courses || []).map((course) => ({ course, grade: courseGrade(state, course.id) }));
+}
+
+/**
+ * FR-GRADE-05: a projection over recorded grades only, credit-weighted.
+ * Courses without a score are named as excluded rather than counted as zero.
+ * Pass rows from `courseGrades(state)` to avoid recomputing them.
+ */
+export function termGpa(state, rows = null) {
+  const list = rows || courseGrades(state);
+  const counted = [];
+  const excluded = [];
+  let credits = 0;
+  let points = 0;
+
+  for (const row of list) {
+    const courseCredits = Number(row.course.credits) || 0;
+    if (row.grade.percent === null) {
+      excluded.push(row);
+      continue;
+    }
+    counted.push(row);
+    if (courseCredits > 0) {
+      credits += courseCredits;
+      points += row.grade.points * courseCredits;
+    }
+  }
+
+  return {
+    gpa: credits > 0 ? Math.round((points / credits) * 100) / 100 : null,
+    credits,
+    counted,
+    excluded,
+    total: list.length,
+  };
 }

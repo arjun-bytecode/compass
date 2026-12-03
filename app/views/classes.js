@@ -1,5 +1,7 @@
 // Implements: FR-ACAD-01, FR-ACAD-02, FR-ACAD-03, FR-ACAD-04, FR-ACAD-05,
-// FR-ACAD-06, FR-ACAD-08, FR-ACAD-09, AC-ACAD-01, AC-ACAD-06
+// FR-ACAD-06, FR-ACAD-08, FR-ACAD-09, AC-ACAD-01, AC-ACAD-06,
+// FR-GRADE-01, FR-GRADE-02, FR-GRADE-04, FR-GRADE-05, FR-GRADE-06, FR-GRADE-07,
+// AC-GRADE-01, AC-GRADE-07, AC-GRADE-08, AC-GRADE-09
 // Classes and coursework: timetable, course cards, one ordered assignment list.
 
 import { html, raw } from '../core/dom.js';
@@ -14,10 +16,17 @@ import {
 } from '../core/format.js';
 import {
   assignmentBuckets,
+  courseGrade,
+  courseGrades,
   courseTermMinutes,
   courseWeekMinutes,
+  itemOutOf,
+  itemPercent,
+  itemScore,
+  itemWeight,
   nextAssignmentForCourse,
   openCountForCourse,
+  termGpa,
 } from '../core/selectors.js';
 import { DAYS } from '../core/reducer.js';
 import { openForm } from '../components/dialog.js';
@@ -30,6 +39,7 @@ import {
   pageHead,
   pill,
   segmented,
+  stat,
   KIND_LABELS,
 } from '../components/ui.js';
 import { courseSelectOptions, submit, tasksSection } from './shared.js';
@@ -46,6 +56,15 @@ const FILTERS = [
 export function render(state, ctx) {
   const today = todayISO();
   const buckets = assignmentBuckets(state, today);
+  const gradeRows = courseGrades(state);
+  const gpa = termGpa(state, gradeRows);
+  const plannedWeight = gradeRows.reduce((sum, row) => sum + row.grade.plannedWeight, 0);
+  const gradedWeight = gradeRows.reduce((sum, row) => sum + row.grade.gradedWeight, 0);
+  const coveredWeight = plannedWeight > 0 ? Math.round((gradedWeight / plannedWeight) * 100) : 0;
+  const overweight = gradeRows.filter((row) => row.grade.plannedWeight > 100);
+  const unscored = gradeRows.flatMap((row) =>
+    row.grade.scoredWithoutWeight.map((item) => `${item.title} · ${row.course.code}`),
+  );
   const filter = ctx.ui.classesFilter || 'open';
   const counts = {
     open: buckets.overdue.length + buckets.today.length + buckets.week.length + buckets.later.length,
@@ -110,6 +129,85 @@ export function render(state, ctx) {
       </div>
     </section>
 
+    ${(state.courses || []).length
+      ? html`<section class="card">
+          ${cardHead('Grades', {
+            sub: 'From recorded scores only — unmarked work waits in the remaining weight, it never lowers the average.',
+          })}
+          <div class="card-body">
+            <div class="stats">
+              ${stat({
+                label: 'Term GPA',
+                value: gpa.gpa === null ? '—' : gpa.gpa.toFixed(2),
+                hint: gpa.counted.length
+                  ? `${gpa.counted.length} of ${gpa.total} classes · credit-weighted`
+                  : 'No grades recorded yet',
+              })}
+              ${stat({
+                label: 'Credits counted',
+                value: gpa.credits,
+                hint: 'Classes with a recorded grade',
+              })}
+              ${stat({
+                label: 'Weight marked',
+                value: `${coveredWeight}%`,
+                hint: `${gradedWeight} of ${plannedWeight} weighted points`,
+                barValue: coveredWeight,
+                barMax: 100,
+              })}
+              ${stat({
+                label: 'Classes graded',
+                value: `${gpa.counted.length}/${gpa.total}`,
+                hint: 'The rest have no score yet',
+              })}
+            </div>
+            <table class="metric-table">
+              <tbody>
+                ${gradeRows.map(
+                  ({ course, grade }) => html`<tr>
+                    <td>
+                      <strong>${course.code}</strong>
+                      <span class="muted"> · ${course.credits ? `${course.credits} cr` : 'no credits'}</span>
+                    </td>
+                    <td>
+                      ${grade.percent === null
+                        ? html`<span class="muted">No grades yet</span>`
+                        : pill(`${grade.letter} · ${fmtPercent(grade.percent)}%`, gradeTone(grade.percent))}
+                    </td>
+                    <td class="muted">
+                      ${grade.plannedWeight
+                        ? `${grade.gradedWeight} / ${grade.plannedWeight}% weight`
+                        : 'No weight set'}
+                      ${grade.scoredWithoutWeight.length
+                        ? pill(`${grade.scoredWithoutWeight.length} not counted`, 'rose')
+                        : ''}
+                    </td>
+                    <td class="muted">${course.targetGrade ? `Target ${course.targetGrade}` : '—'}</td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+            ${overweight.length
+              ? html`<p class="help">Weight adds up to more than 100% in ${overweight
+                  .map((row) => row.course.code)
+                  .join(', ')} — check those syllabi.</p>`
+              : ''}
+            ${unscored.length
+              ? html`<p class="help">Scored but not counted — no weight set: ${unscored.join('; ')}.</p>`
+              : ''}
+            ${gpa.excluded.length && gpa.counted.length
+              ? html`<p class="help">Left out of the GPA until they have a score: ${gpa.excluded
+                  .map((row) => row.course.code)
+                  .join(', ')}.</p>`
+              : ''}
+            <p class="help">
+              Scale: 90+ A+, 85+ A, 80+ A-, 75+ B+, 70+ B, 65+ B-, 60+ C+, 55+ C, 50+ D, below F.
+              The GPA is weighted by credits.
+            </p>
+          </div>
+        </section>`
+      : ''}
+
     <div class="section">
       <div class="section-label">
         <span>${(state.courses || []).length} ${plural((state.courses || []).length, 'class', 'classes')}</span>
@@ -120,6 +218,7 @@ export function render(state, ctx) {
             ${(state.courses || []).map((course) => {
               const next = nextAssignmentForCourse(state, course.id);
               const open = openCountForCourse(state, course.id);
+              const grade = courseGrade(state, course.id);
               return html`<article class="course-card tone-${course.color}">
                 <div class="course-top">
                   <div style="min-width:0">
@@ -146,6 +245,18 @@ export function render(state, ctx) {
                   <div>
                     <div class="fact-label">Open work</div>
                     <div class="fact-value">${open} ${plural(open, 'item')}</div>
+                  </div>
+                  <div>
+                    <div class="fact-label">Current grade</div>
+                    <div class="fact-value">
+                      ${grade.percent === null ? '—' : `${grade.letter} · ${fmtPercent(grade.percent)}%`}
+                    </div>
+                  </div>
+                  <div>
+                    <div class="fact-label">Weight marked</div>
+                    <div class="fact-value">
+                      ${grade.plannedWeight ? `${grade.gradedWeight}/${grade.plannedWeight}%` : '—'}
+                    </div>
                   </div>
                   <div>
                     <div class="fact-label">Next due</div>
@@ -219,6 +330,10 @@ export function render(state, ctx) {
 function assignmentRow(state, assignment, tone, today) {
   const course = (state.courses || []).find((item) => item.id === assignment.courseId);
   const done = assignment.status === 'done';
+  const weight = itemWeight(assignment);
+  const percent = itemPercent(assignment);
+  const scored = percent !== null;
+  const counted = scored && weight > 0;
   return html`<div class="row ${done ? 'done' : ''}">
     <button
       class="check-btn"
@@ -235,15 +350,26 @@ function assignmentRow(state, assignment, tone, today) {
           : html`<span class="muted">Unfiled</span>`}
         <span>·</span>
         ${pill(KIND_LABELS[assignment.kind] || 'Work', kindTone(assignment.kind))}
+        ${weight ? html`<span>·</span><span>${weight}% of grade</span>` : ''}
+        ${scored && !weight
+          ? html`<span>·</span><span class="muted">score not counted — no weight</span>`
+          : ''}
         ${assignment.notes ? html`<span class="muted">· ${assignment.notes}</span>` : ''}
       </div>
     </div>
     <div class="row-side">
+      ${scored
+        ? pill(
+            `${assignment.score}/${itemOutOf(assignment)} · ${fmtPercent(percent)}%`,
+            counted ? gradeTone(percent) : 'muted',
+          )
+        : ''}
       ${done
         ? pill(assignment.completedAt ? `Done ${fmtDate(assignment.completedAt, { weekday: false })}` : 'Done', 'teal')
         : pill(fmtDue(assignment, today), tone)}
     </div>
     <div class="row-actions">
+      ${iconButton('target', 'Record grade', `data-act="grade-assignment" data-id="${assignment.id}"`)}
       ${iconButton('edit', 'Edit assignment', `data-act="edit-assignment" data-id="${assignment.id}"`)}
       ${iconButton('trash', 'Delete assignment', `data-act="delete-assignment" data-id="${assignment.id}" class="is-danger"`)}
     </div>
@@ -310,6 +436,7 @@ export function openAssignmentForm(ctx, { courseId = '', assignment = null } = {
       courseId: courseId || '',
       due: todayISO(),
       kind: 'homework',
+      outOf: 100,
     },
     fields: [
       { name: 'title', label: 'What is it?', placeholder: 'Problem set 4 — heaps', required: true },
@@ -317,6 +444,17 @@ export function openAssignmentForm(ctx, { courseId = '', assignment = null } = {
       { name: 'kind', label: 'Type', type: 'select', half: true, options: Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label })) },
       { name: 'due', label: 'Due date', type: 'date', half: true },
       { name: 'dueTime', label: 'Due time', type: 'time', half: true },
+      {
+        name: 'weight',
+        label: 'Weight (% of course grade)',
+        type: 'number',
+        min: 0,
+        max: 100,
+        step: 0.5,
+        help: 'The share of the final grade this item carries. 0 or blank means it is not counted.',
+      },
+      { name: 'outOf', label: 'Score out of', type: 'number', min: 1, max: 1000, step: 1, half: true },
+      { name: 'score', label: 'Score', type: 'number', min: 0, step: 'any', half: true, help: 'Leave blank until it is marked.' },
       { name: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Chapters, word count, what to bring', rows: 3 },
     ],
     onSubmit: (values) => {
@@ -328,6 +466,9 @@ export function openAssignmentForm(ctx, { courseId = '', assignment = null } = {
         due: values.due,
         dueTime: values.dueTime,
         notes: values.notes,
+        weight: values.weight,
+        outOf: values.outOf,
+        score: values.score,
       };
       if (assignment) action.id = assignment.id;
       return submit(ctx, action);
@@ -361,6 +502,56 @@ export function openStudyForm(ctx, { courseId = '' } = {}) {
         note: values.note,
       }),
   });
+}
+
+function openGradeForm(ctx, assignment) {
+  if (!assignment) return;
+  const outOf = itemOutOf(assignment) || 100;
+  const weight = itemWeight(assignment);
+  const notCounted = itemScore(assignment) !== null && weight === 0;
+  openForm({
+    title: 'Record a grade',
+    description: notCounted
+      ? `Marks for “${assignment.title}”. This score is stored but not counted — the item has no weight, so it is left out of the course grade.`
+      : `Marks for “${assignment.title}”. Leave the score blank until the work is marked.`,
+    submitLabel: 'Save grade',
+    values: { score: assignment.score ?? '', outOf, weight },
+    fields: [
+      { name: 'score', label: 'Score', type: 'number', min: 0, max: outOf, step: 'any', half: true },
+      { name: 'outOf', label: 'Out of', type: 'number', min: 1, max: 1000, step: 1, half: true },
+      {
+        name: 'weight',
+        label: 'Weight (% of course grade)',
+        type: 'number',
+        min: 0,
+        max: 100,
+        step: 0.5,
+        help: notCounted
+          ? 'This score is not counted. Set a weight above 0 to include it in the course grade.'
+          : 'The share of the final grade. 0 means it is not counted.',
+      },
+    ],
+    onSubmit: (values) =>
+      submit(ctx, {
+        type: 'assignment.update',
+        id: assignment.id,
+        score: values.score,
+        outOf: values.outOf,
+        weight: values.weight,
+      }),
+  });
+}
+
+function fmtPercent(value) {
+  if (value === null || value === undefined) return '—';
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function gradeTone(percent) {
+  if (percent === null || percent === undefined) return 'muted';
+  if (percent >= 85) return 'teal';
+  if (percent >= 70) return 'amber';
+  return 'rose';
 }
 
 /* ------------------------------------------------------------------ mount */
@@ -404,6 +595,8 @@ export function mount(root, state, ctx) {
         return openAssignmentForm(ctx, { courseId: id || '' });
       case 'edit-assignment':
         return openAssignmentForm(ctx, { assignment });
+      case 'grade-assignment':
+        return openGradeForm(ctx, assignment);
       case 'complete-assignment':
       case 'reopen-assignment': {
         const type = act === 'complete-assignment' ? 'assignment.complete' : 'assignment.reopen';

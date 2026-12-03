@@ -1,0 +1,61 @@
+# Spec 009 — Grades
+
+**Status:** implemented
+**Depends on:** 002-academics
+**Source files:** `app/core/selectors.js` (grade maths), `app/core/reducer.js`
+(validation), `app/views/classes.js` (entry and display)
+
+## Problem
+
+A course stores `targetGrade` — what the student is aiming for — but no score is ever
+recorded, so the app can never say what the grade currently is. The student recomputes a
+weighted average by hand, and the term GPA, which often decides a scholarship or a
+placement, is invisible.
+
+## Users & jobs
+
+- **US-14** As a student, I want to record the score and weight of each marked piece of work once, then see the course grade without a spreadsheet.
+- **US-15** As a student, I want to know how much of the course weight is still unmarked, so I read the current grade honestly.
+- **US-16** As a student, I want the term GPA to update as grades come in, and to know which classes it leaves out.
+
+## Functional requirements
+
+| ID | Requirement |
+| --- | --- |
+| FR-GRADE-01 | Record an optional weight (0–100, the share of the final course grade) on any coursework item. Blank or 0 means the item does not count. |
+| FR-GRADE-02 | Record an optional score as points earned out of a maximum on any coursework item; a blank score clears it and a score above the maximum is clamped to the maximum. |
+| FR-GRADE-03 | Compute a course's current grade as the weight-weighted mean of its graded items' percentages, Σ(percent × weight) / Σ(weight). Ungraded items never contribute. |
+| FR-GRADE-04 | Show, per course, the current percentage, its letter and 4.0 points, the graded weight covered against the weight planned, and the stored target grade. |
+| FR-GRADE-05 | Compute a term GPA projection as the credit-weighted mean of counted courses' grade points, where a counted course has at least one recorded grade; name the classes and credits left out. |
+| FR-GRADE-06 | Map percentages to letters and 4.0 points with one documented scale held as a constant, never as user data or a guess. |
+| FR-GRADE-07 | A score recorded on an item with no weight is never hidden: the coursework row shows it marked "not counted", the grades table names it as scored without a weight, and the record-a-grade dialog says it is left out until a weight is set. |
+
+## Acceptance criteria
+
+- **AC-GRADE-01** A 10%-weighted item at 44/50 (88%) and a 30%-weighted item at 38/50 (76%) give the course 79%, not the unweighted mean of 82%.
+- **AC-GRADE-02** An item with a weight but no score leaves the current grade unchanged and appears in the remaining weight.
+- **AC-GRADE-03** A course with weights but no scores shows "No grades yet", and the term GPA names it as left out.
+- **AC-GRADE-04** Clearing a score removes its contribution and returns the weight to remaining.
+- **AC-GRADE-05** Two 3-credit classes at 4.0 and 3.3 points give a term GPA of 3.65; a 4-credit class shifts it proportionally.
+- **AC-GRADE-06** A weight of 140 is stored as 100, and a score of 60 out of 50 is stored as 50.
+- **AC-GRADE-07** A course whose weights add to more than 100 is flagged in the grades table rather than silently normalised.
+- **AC-GRADE-08** A score of 18/20 on an item with no weight shows `18/20 · 90%` on its coursework row with a "not counted" note, leaves the course grade and GPA unchanged, and is listed in the grades-table warning.
+- **AC-GRADE-09** Opening Record grade on that item says the score is not counted; setting a weight of 10 makes it count and clears the warning everywhere.
+
+## Non-functional
+
+- **NFR-GRADE-01** Grade maths is pure and divide-by-zero safe: no grades yields `null`, never `0`, `NaN` or `Infinity`.
+- **NFR-GRADE-02** Scores and weights are the only stored values; every percentage, letter, point and GPA is recomputed from state, never persisted.
+- **NFR-GRADE-03** Recording a grade is keyboard reachable from the coursework row and the coursework form; the dialog is labelled and prefilled with the item's current values.
+
+## Non-goals
+
+- Predicting final grades, or "what do I need on the final" what-if maths.
+- Transcript or LMS import, past-term or cumulative (CGPA) history.
+- Per-course or curved grading scales; one app-wide constant keeps every number reproducible.
+- Replacing an assignment's status with its score: completing and grading stay independent.
+
+## Open questions
+
+- Should the scale be editable in Settings? Not in v1. A per-course scale is the first
+  follow-up if students ask for it, because it would change how every stored grade reads.

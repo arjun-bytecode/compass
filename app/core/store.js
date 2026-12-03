@@ -1,5 +1,5 @@
 // Implements: FR-FOUND-01, FR-FOUND-02, FR-FOUND-03, FR-FOUND-06, FR-FOUND-11,
-// NFR-FOUND-01, NFR-FOUND-03, FR-ASST-06, FR-ASST-13
+// NFR-FOUND-01, NFR-FOUND-03, FR-ASST-06, FR-ASST-13, FR-GRADE-01, FR-GRADE-02
 // The only writer. Views and the assistant dispatch actions; this module applies
 // them through the reducer, persists and notifies subscribers.
 
@@ -78,6 +78,21 @@ export function normalizeState(raw) {
     minutes: Number(log.minutes) || 0,
     pages: Number(log.pages) || 0,
   }));
+
+  // Grade fields arrive through imports, so coerce them here as well as in the reducer.
+  next.assignments = next.assignments.map((item) => {
+    const outOf = Number(item.outOf);
+    const score = item.score === null || item.score === '' || item.score === undefined
+      ? null
+      : Number(item.score);
+    const weight = Number(item.weight);
+    return {
+      ...item,
+      weight: Number.isFinite(weight) ? Math.min(100, Math.max(0, weight)) : 0,
+      outOf: Number.isFinite(outOf) && outOf > 0 ? Math.min(1000, outOf) : 0,
+      score: score === null || !Number.isFinite(score) ? null : score,
+    };
+  });
 
   return { state: next };
 }

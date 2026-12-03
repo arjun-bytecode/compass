@@ -116,7 +116,10 @@ export function openForm({
               .map((field) =>
                 fieldMarkup({
                   ...field,
-                  value: name in values ? values[name] : field.value,
+                  // `field.name`, not a bare `name`: that identifier resolves to
+                  // window.name, which is a non-empty string, and every prefill
+                  // was silently dropped.
+                  value: field.name in values ? values[field.name] : field.value,
                 }),
               )
               .join(''),

@@ -28,7 +28,9 @@ AC_RE = re.compile(r"\bAC-([A-Z]+)-(\d{2})\b")
 AREA_RE = re.compile(r"^\|\s*FR-([A-Z]+)-(\d{2})")
 
 # Areas whose requirements must be traceable. FOUND covers the shell/storage layer.
-REQUIRED_AREAS = {"FOUND", "ACAD", "GOAL", "READ", "HLTH", "ASST", "REV", "TASKS"}
+REQUIRED_AREAS = {
+    "FOUND", "ACAD", "GOAL", "READ", "HLTH", "ASST", "REV", "TASKS", "GRADE",
+}
 
 
 def read(path: Path) -> str:

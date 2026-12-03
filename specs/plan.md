@@ -35,7 +35,8 @@ One plain object, one `localStorage` key (`compass.state.v1`):
     id, code, title, instructor, term, credits,
     meetingDays: ['Mon','Wed'], startTime, endTime, room, color, targetGrade
   }],
-  assignments: [{ id, courseId|null, title, kind, due, dueTime, notes, status }],
+  assignments: [{ id, courseId|null, title, kind, due, dueTime, notes, status,
+    weight, score, outOf }],
   projects: [{
     id, title, description, status, nextAction, targetDate, link,
     logMinutes, lastTouchedAt
@@ -80,7 +81,9 @@ Validation is grouped by action family:
 
 - unknown `type` → rejected
 - `course.create` requires a non-empty code and title
-- `assignment.create` requires a title and a valid `kind`; `due` must match `YYYY-MM-DD`
+- `assignment.create` requires a title and a valid `kind`; `due` must match `YYYY-MM-DD`;
+  `weight` is clamped to 0–100 and a blank score is stored as `null`, so no score is
+  ever invented; `score` is clamped to `outOf`
 - `health.log` requires a known `kind` and a title; numbers are clamped to ≥ 0
 - `goal.progress` clamps 0–100
 - `book.log` clamps pages to `pagesTotal` when set
@@ -103,6 +106,7 @@ is the only writer. `server.py` is a proxy and static host, not a database.
 | Local intent engine first | The product must work with no API key and no network; a model is optional polish. |
 | `due` as date + optional `dueTime` | Avoids timezone drift for homework due dates, which are calendar facts, not instants. |
 | Separate `logs` stream | Weekly review and streaks need one ordered stream; deriving it from five collections would duplicate maths in five places. |
+| Grades on the assignment row (`weight`, `score`, `outOf`) | A grade is a property of marked work. A separate collection would need its own CRUD, cascade and assistant wording for no gain, and every derived number stays in `selectors.js` so no percentage is ever stored. |
 | `tasks`, `foodLogs`, `foodCatalog` and `conversation` | Task entity (spec 008), nutrition from a local catalog (spec 005) and bounded multi-turn chat (spec 006) each need their own collection; no cross-collection copying. |
 
 ## Rendering model

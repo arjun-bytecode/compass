@@ -3,7 +3,8 @@
 // FR-READ-01, FR-READ-02, FR-READ-03, FR-READ-04, FR-HLTH-01, FR-HLTH-04,
 // FR-ASST-06, FR-ASST-12, AC-ASST-09, NFR-FOUND-02,
 // FR-HLTH-08, FR-HLTH-09, FR-HLTH-10, FR-TASKS-01, FR-TASKS-02, FR-TASKS-03,
-// FR-TASKS-04, FR-TASKS-05, FR-ASST-14, FR-ASST-15, FR-ASST-16
+// FR-TASKS-04, FR-TASKS-05, FR-ASST-14, FR-ASST-15, FR-ASST-16,
+// FR-GRADE-01, FR-GRADE-02
 //
 // The single mutation boundary. Called by the UI, the local assistant and the
 // optional model bridge alike. Pure apart from id generation; never throws.
@@ -61,6 +62,26 @@ function dateOr(value, fallback = todayISO()) {
 
 function dateOrEmpty(value) {
   return isISODate(value) ? value : '';
+}
+
+// FR-GRADE-01 / FR-GRADE-02: weights are percentages, scores are marks out of a
+// maximum. A blank score clears the mark; nothing is ever inferred from it.
+function weightOr(value, fallback = 0) {
+  if (value === '' || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? clamp(parsed, 0, 100) : fallback;
+}
+
+function outOfOr(value, fallback = 0) {
+  if (value === '' || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? clamp(parsed, 1, 1000) : fallback;
+}
+
+function scoreOr(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function normaliseDays(value) {
@@ -243,9 +264,17 @@ export function reduce(state, action) {
           dueTime: timeOr(action.dueTime),
           notes: text(action.notes, 600),
           status: 'todo',
+          weight: weightOr(action.weight, 0),
+          outOf: outOfOr(action.outOf, 0),
+          score: null,
           createdAt: todayISO(),
           completedAt: null,
         };
+        const score = scoreOr(action.score);
+        if (score !== null) {
+          if (!assignment.outOf) assignment.outOf = 100;
+          assignment.score = clamp(score, 0, assignment.outOf);
+        }
         const where = courseCheck.course ? ` · ${courseCheck.course.code}` : ' · Unfiled';
         return ok(
           { ...state, assignments: [...state.assignments, assignment] },
@@ -262,6 +291,17 @@ export function reduce(state, action) {
         if ('due' in action) patch.due = dateOr(action.due, assignment.due);
         if ('dueTime' in action) patch.dueTime = timeOr(action.dueTime);
         if ('notes' in action) patch.notes = text(action.notes, 600);
+        if ('weight' in action) patch.weight = weightOr(action.weight, 0);
+        if ('outOf' in action) patch.outOf = outOfOr(action.outOf, assignment.outOf || 0);
+        if ('score' in action) {
+          const score = scoreOr(action.score);
+          if (score === null) {
+            patch.score = null;
+          } else {
+            if (!patch.outOf) patch.outOf = 100;
+            patch.score = clamp(score, 0, patch.outOf);
+          }
+        }
         if ('courseId' in action) {
           if (!action.courseId) {
             patch.courseId = null;

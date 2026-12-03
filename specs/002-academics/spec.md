@@ -45,8 +45,9 @@ course, what is due next, how much time they have put in, and what their week lo
 
 ## Non-goals
 
-GPA calculation, transcript import, LMS sync, grade weighting forecasts, recurring
-assignment generation.
+Transcript import, LMS sync, grade prediction forecasts, recurring assignment generation.
+Recorded grades, weighted course grades and the term GPA projection moved to spec 009
+when `targetGrade` gained a recorded counterpart.
 
 ## Open questions
 
