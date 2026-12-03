@@ -1,0 +1,176 @@
+# Implementation tasks
+
+Every task cites the requirements it satisfies. `tools/check_specs.py` fails the build if a
+requirement is missing here or missing from the code. Status reflects `main`.
+
+## T-FOUND — Foundation
+
+- [x] **T-FOUND-01** Versioned `localStorage` store with debounced writes and safe boot.
+  Satisfies: FR-FOUND-01, FR-FOUND-11, NFR-FOUND-03, AC-FOUND-01
+- [x] **T-FOUND-02** Export/import with shape and version validation.
+  Satisfies: FR-FOUND-02, AC-FOUND-02, AC-FOUND-03
+- [x] **T-FOUND-03** First-run seeding with labelled sample semester and banner.
+  Satisfies: FR-FOUND-03
+- [x] **T-FOUND-04** Hash router, active nav state, Today fallback.
+  Satisfies: FR-FOUND-04, AC-FOUND-04
+- [x] **T-FOUND-05** Global quick-add dialog (`a` key, header button, Escape/focus handling).
+  Satisfies: FR-FOUND-05, AC-FOUND-05
+- [x] **T-FOUND-06** Toast system and destructive-action confirmations.
+  Satisfies: FR-FOUND-06, AC-FOUND-06
+- [x] **T-FOUND-07** Local-date utilities, Monday week start, due-date maths.
+  Satisfies: FR-FOUND-07, FR-ACAD-07, AC-FOUND-07, NFR-ACAD-02
+- [x] **T-FOUND-08** Keyboard/ARIA pass, visible focus, labelled fields.
+  Satisfies: FR-FOUND-08, AC-FOUND-08
+- [x] **T-FOUND-09** Responsive shell: sidebar ≥1024px, bottom nav below.
+  Satisfies: FR-FOUND-09, NFR-ACAD-01
+- [x] **T-FOUND-10** Zero-dependency static runtime with optional stdlib server.
+  Satisfies: FR-FOUND-10, NFR-FOUND-01
+- [x] **T-FOUND-11** HTML escaping helper used by every view.
+  Satisfies: NFR-FOUND-02
+
+## T-ACAD — Academics
+
+- [x] **T-ACAD-01** Course CRUD (code, title, instructor, term, credits, meetings, room, colour, target grade).
+  Satisfies: FR-ACAD-01, AC-ACAD-01
+- [x] **T-ACAD-02** Course cards with schedule, week study minutes, open work, next due.
+  Satisfies: FR-ACAD-02, FR-ACAD-08
+- [x] **T-ACAD-03** Assignment CRUD with kind, due date/time, notes and unfiled support.
+  Satisfies: FR-ACAD-03, FR-ACAD-06, AC-ACAD-05
+- [x] **T-ACAD-04** Assignment grouping: Overdue / Today / This week / Later / Done.
+  Satisfies: FR-ACAD-04, AC-ACAD-02, AC-ACAD-03
+- [x] **T-ACAD-05** Study logging per course feeding week and term totals.
+  Satisfies: FR-ACAD-05, FR-ACAD-08, AC-ACAD-04
+- [x] **T-ACAD-06** Shared due-soon selector used by Today, Classes, assistant and Review.
+  Satisfies: FR-ACAD-07
+- [x] **T-ACAD-07** Week timetable of recurring meetings plus today's classes on Today.
+  Satisfies: FR-ACAD-09, AC-ACAD-01
+- [x] **T-ACAD-08** Course deletion with confirmation and explicit cascade note.
+  Satisfies: FR-ACAD-01, AC-ACAD-06
+
+## T-GOAL — Goals & projects
+
+- [x] **T-GOAL-01** Goal CRUD with horizon, domain, target date, note, status.
+  Satisfies: FR-GOAL-01, FR-GOAL-04, FR-GOAL-08
+- [x] **T-GOAL-02** Milestones with toggle/delete and derived progress.
+  Satisfies: FR-GOAL-02, AC-GOAL-01, AC-GOAL-02
+- [x] **T-GOAL-03** Manual progress control for goals without milestones, clamped 0–100.
+  Satisfies: FR-GOAL-03, AC-GOAL-03, NFR-GOAL-02
+- [x] **T-GOAL-04** Project CRUD with status, next action, target date, link.
+  Satisfies: FR-GOAL-05
+- [x] **T-GOAL-05** Project time logging with total and last-touched.
+  Satisfies: FR-GOAL-06, AC-GOAL-05
+- [x] **T-GOAL-06** At-risk selector (≤30 days, <50% progress, active only).
+  Satisfies: FR-GOAL-07, AC-GOAL-04, AC-GOAL-06
+- [x] **T-GOAL-07** Optimistic milestone updates.
+  Satisfies: NFR-GOAL-01
+
+## T-READ — Reading
+
+- [x] **T-READ-01** Book CRUD with author, total pages, status, rating.
+  Satisfies: FR-READ-01, FR-READ-08
+- [x] **T-READ-02** Reading logs, page clamping, auto status and finish date.
+  Satisfies: FR-READ-02, FR-READ-03, AC-READ-01, AC-READ-02
+- [x] **T-READ-03** Notes/quotes with page, newest first, deletable.
+  Satisfies: FR-READ-04, AC-READ-04
+- [x] **T-READ-04** Shelf filters with counts and progress bars (known and unknown totals).
+  Satisfies: FR-READ-05, FR-READ-06, AC-READ-03, AC-READ-05
+- [x] **T-READ-05** Weekly pages selector for Today and Review.
+  Satisfies: FR-READ-07, NFR-READ-02
+- [x] **T-READ-06** Divide-by-zero-safe reading progress.
+  Satisfies: NFR-READ-01
+
+## T-HLTH — Health & wellbeing
+
+- [x] **T-HLTH-01** Health logging for workout, sport, meal, sleep, weigh-in.
+  Satisfies: FR-HLTH-01, FR-HLTH-06
+- [x] **T-HLTH-02** Weekly strip with per-day activity and totals (minutes, sessions, sleep avg, weight).
+  Satisfies: FR-HLTH-02, FR-HLTH-05, AC-HLTH-01, AC-HLTH-02, AC-HLTH-04
+- [x] **T-HLTH-03** Activity mix bars for the selected week.
+  Satisfies: FR-HLTH-03
+- [x] **T-HLTH-04** Entry deletion with confirmation and immediate total refresh.
+  Satisfies: FR-HLTH-04, AC-HLTH-05
+- [x] **T-HLTH-05** Weight latest value and delta vs previous weigh-in.
+  Satisfies: FR-HLTH-02, AC-HLTH-03
+- [x] **T-HLTH-06** Health rows in the shared streak and Review metrics.
+  Satisfies: FR-HLTH-07, NFR-HLTH-02
+- [x] **T-HLTH-07** Unit-labelled numbers and descriptive (non-judgemental) meal quality.
+  Satisfies: NFR-HLTH-01, NFR-HLTH-03, AC-HLTH-06
+- [x] **T-HLTH-08** Food log model and catalog lookup: action `food.log`, local `foodCatalog`, unknown foods rejected.
+  Satisfies: FR-HLTH-08, FR-HLTH-09, AC-HLTH-07
+- [x] **T-HLTH-09** Daily nutrition totals from food logs (selector, Health view, assistant answer).
+  Satisfies: FR-HLTH-10, AC-HLTH-08, AC-HLTH-09
+
+## T-ASST — Assistant
+
+- [x] **T-ASST-01** Chat panel with history, suggested prompts, clear-history.
+  Satisfies: FR-ASST-01, FR-ASST-12
+- [x] **T-ASST-02** Local intent engine: study, assignments, reading, health, goals, projects.
+  Satisfies: FR-ASST-02, FR-ASST-06, AC-ASST-01, AC-ASST-02, AC-ASST-03, AC-ASST-04
+- [x] **T-ASST-03** Question answering from computed selectors.
+  Satisfies: FR-ASST-03, FR-ASST-07
+- [x] **T-ASST-04** Date and duration parsing.
+  Satisfies: FR-ASST-04
+- [x] **T-ASST-05** Entity resolution and explicit unfiled fallback.
+  Satisfies: FR-ASST-05, AC-ASST-05
+- [x] **T-ASST-06** Miss handling with example phrasings; zero actions on miss.
+  Satisfies: FR-ASST-08, AC-ASST-08
+- [x] **T-ASST-07** Optional model bridge with timeout, fallback and source badge.
+  Satisfies: FR-ASST-09, FR-ASST-11, AC-ASST-06, AC-ASST-07
+- [x] **T-ASST-08** Digest-only payload; server-side credentials.
+  Satisfies: FR-ASST-10, NFR-ASST-02
+- [x] **T-ASST-09** State-aware suggested prompts.
+  Satisfies: FR-ASST-11
+- [x] **T-ASST-10** Pure, DOM-free engine with fast parsing.
+  Satisfies: NFR-ASST-01, NFR-ASST-04
+- [x] **T-ASST-11** Escaped transcript rendering, plain-text replies.
+  Satisfies: NFR-ASST-03
+- [x] **T-ASST-12** Action rejection reporting for invalid model output.
+  Satisfies: FR-ASST-07, AC-ASST-09
+- [x] **T-ASST-13** One-step undo of the last assistant turn: snapshot before the turn, undo control on the applied reply, restore on activation.
+  Satisfies: FR-ASST-13, AC-ASST-10
+- [x] **T-ASST-14** Multi-turn clarification context (`state.conversation`) and follow-up continuation.
+  Satisfies: FR-ASST-14, AC-ASST-12
+- [x] **T-ASST-15** Confirmation cards for assistant-proposed actions (one-click Confirm).
+  Satisfies: FR-ASST-15, AC-ASST-11
+- [x] **T-ASST-16** Assistant read access to live state for advice across tabs.
+  Satisfies: FR-ASST-16
+
+## T-TASKS — Tasks
+
+- [x] **T-TASKS-01** Unified task entity and `task.create` action (id, title, domain, linkedEntityId, dueAt, scheduledStart, scheduledEnd, priority, status, createdFrom).
+  Satisfies: FR-TASKS-01, FR-TASKS-02
+- [x] **T-TASKS-02** `task.complete` status transition; done tasks leave due-soon lists.
+  Satisfies: FR-TASKS-03, AC-TASKS-03
+- [x] **T-TASKS-03** Chat intent "schedule task: X by Y" parsing into task.create (domain inference, relative date resolution, time slots).
+  Satisfies: FR-TASKS-04, AC-TASKS-01, AC-TASKS-02
+- [x] **T-TASKS-04** Task surfacing in Today (Due soon) and domain tabs.
+  Satisfies: FR-TASKS-05, AC-TASKS-01
+- [x] **T-TASKS-05** Task id generation rule (NFR-TASKS-01).
+  Satisfies: NFR-TASKS-01
+
+## T-REV — Weekly review
+
+- [x] **T-REV-01** Week selector (last 12 weeks) with visible range.
+  Satisfies: FR-REV-01, AC-REV-01
+- [x] **T-REV-02** Metric tiles for all domains plus active days.
+  Satisfies: FR-REV-02
+- [x] **T-REV-03** Per-course and per-domain proportional bars.
+  Satisfies: FR-REV-03, AC-REV-02
+- [x] **T-REV-04** Narrative summary from metrics only.
+  Satisfies: FR-REV-04, AC-REV-03
+- [x] **T-REV-05** At-risk goals and stalled projects list.
+  Satisfies: FR-REV-05, AC-REV-06
+- [x] **T-REV-06** Copy week summary as text with toast confirmation.
+  Satisfies: FR-REV-06, AC-REV-05
+- [x] **T-REV-07** Explicit empty state for weeks with no activity.
+  Satisfies: FR-REV-07, AC-REV-04
+- [x] **T-REV-08** Single-pass aggregation and bounded percentages.
+  Satisfies: NFR-REV-01, NFR-REV-02
+
+## Open follow-ups (not built, intentionally)
+
+These are recorded so they are not mistaken for defects:
+
+- Bounded multi-turn clarification in the assistant (Spec 006, FR-ASST-14).
+- Multi-device sync and conflict handling (Spec 001 open question).
+- Calendar (`.ics`) import and reminder notifications — out of scope for v1.

@@ -1,0 +1,9 @@
+# Local-only files; the static output is index.html + app/, and the Python
+# functions in api/ need server.py (do not exclude it).
+specs/
+tools/
+server_stderr.log
+server_stdout.log
+
+# Cloud Desktop leftovers
+.cloud-attachments/

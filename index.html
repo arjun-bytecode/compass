@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('compass.theme')||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
+    <meta
+      name="description"
+      content="Compass — a local-first student tracker for classes, projects, goals, books and health, driven by a sentence."
+    />
+    <title>Compass · student tracker</title>
+    <link rel="stylesheet" href="app/styles.css" />
+    <!-- Implements: FR-FOUND-10, NFR-FOUND-03 — static files only, no build step, no network. -->
+    <script type="module" src="app/main.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>
+      <p style="padding: 24px">
+        Compass needs JavaScript because everything is computed from your local data. No account or
+        network connection is required.
+      </p>
+    </noscript>
+  </body>
+</html>

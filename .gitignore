@@ -1,0 +1,16 @@
+# Local secrets — the assistant bridge key. Never commit.
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+
+# Server logs
+*.log
+
+# Chat runtime artifacts
+.cloud-attachments/
