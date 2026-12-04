@@ -392,8 +392,23 @@ export function mount(root, state, ctx) {
     event.preventDefault();
   });
 
+  // Highlight the zone while files are over it (the markup is re-rendered on
+  // every store change, so the class always starts clean).
+  root.addEventListener('dragenter', (event) => {
+    const types = event.dataTransfer && Array.from(event.dataTransfer.types || []);
+    if (!types || !types.includes('Files')) return;
+    root.querySelector('.library-drop')?.classList.add('is-dragover');
+  });
+
+  root.addEventListener('dragleave', (event) => {
+    const zone = root.querySelector('.library-drop');
+    if (!zone) return;
+    if (!event.relatedTarget || !zone.contains(event.relatedTarget)) zone.classList.remove('is-dragover');
+  });
+
   root.addEventListener('drop', (event) => {
     event.preventDefault();
+    root.querySelector('.library-drop')?.classList.remove('is-dragover');
     const files = event.dataTransfer && event.dataTransfer.files;
     if (files && files.length) collectFiles(files, ctx);
   });
