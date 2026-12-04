@@ -4,9 +4,10 @@
 // payload stays under 500 KB. PDFs are read page by page with pdf.js; a
 // PDF with no selectable text has its first pages rendered to JPEGs.
 
-// Must match the pdf.js build imported in index.html (FR-LIB-05).
-const PDFJS_VERSION = '4.8.69';
-const PDFJS_WORKER_SRC = `https://unpkg.com/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.mjs`;
+// Must match the vendored pdf.js build imported in index.html (FR-LIB-05).
+// Both files live under app/vendor/pdfjs and are served from this origin, so the
+// worker never depends on a CDN being reachable.
+const PDFJS_WORKER_SRC = new URL('/app/vendor/pdfjs/pdf.worker.min.mjs', window.location.origin).href;
 
 const MAX_EDGE = 1600;
 const MAX_IMAGE_BYTES = 500 * 1024;

@@ -323,6 +323,9 @@ BRIDGE = Bridge()
 
 class Handler(SimpleHTTPRequestHandler):
     server_version = "Compass/1.0"
+    # pdf.js is vendored as ES modules (app/vendor/pdfjs). Serve them as JavaScript
+    # so dynamic import and the module worker are accepted (FR-LIB-05).
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)

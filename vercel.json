@@ -6,5 +6,11 @@
     "api/**/*.py": {
       "includeFiles": "server.py"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/app/vendor/pdfjs/(.*)",
+      "headers": [{ "key": "Content-Type", "value": "text/javascript; charset=utf-8" }]
+    }
+  ]
 }

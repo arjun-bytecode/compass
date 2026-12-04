@@ -12,14 +12,17 @@
     <title>Compass · student tracker</title>
     <link rel="stylesheet" href="app/styles.css" />
     <!-- Implements: FR-FOUND-10, NFR-FOUND-03 — static files only, no build step, no network. -->
-    <!-- Implements: FR-LIB-05 — the pinned pdf.js CDN module for PDF text extraction and previews. -->
+    <!-- Implements: FR-LIB-05 — pdf.js 4.8.69 is vendored in app/vendor/pdfjs and served
+         from this origin, so the worker loads without a CDN round trip. -->
     <script type="module">
       try {
-        const pdfjsLib = await import('https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.min.mjs');
+        const pdfjsLib = await import('/app/vendor/pdfjs/pdf.min.mjs');
         // pdf.js will not parse without a worker, and the worker must come from
-        // the same version as the main module (FR-LIB-05).
-        pdfjsLib.GlobalWorkerOptions.workerSrc =
-          'https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs';
+        // the same build as the main module (FR-LIB-05).
+        pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+          '/app/vendor/pdfjs/pdf.worker.min.mjs',
+          window.location.origin
+        ).href;
         window.pdfjsLib = pdfjsLib;
       } catch (error) {}
     </script>
