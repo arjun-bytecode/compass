@@ -185,7 +185,35 @@ requirement is missing here or missing from the code. Status reflects `main`.
   Satisfies: FR-GRADE-01, FR-GRADE-02, NFR-GRADE-02
 - [x] **T-GRADE-08** Show a score that has no weight on its coursework row, name it in the grades table, and warn in the record-a-grade dialog until a weight is set.
   Satisfies: FR-GRADE-07, AC-GRADE-08, AC-GRADE-09
-  Satisfies: FR-GRADE-01, FR-GRADE-02, NFR-GRADE-02
+- [x] **T-GRADE-09** Grades table split into one block per stored term, each with its own credits, counted classes and GPA, plus a "No term set" group.
+  Satisfies: FR-GRADE-08, AC-GRADE-10, AC-GRADE-11
+- [x] **T-GRADE-10** Cumulative GPA across every term, stating the terms and classes it covers.
+  Satisfies: FR-GRADE-09, AC-GRADE-10
+
+## T-LIB — Library
+
+- [x] **T-LIB-01** Library upload zone (drag-and-drop, file picker, clipboard paste).
+  Satisfies: FR-LIB-01, AC-LIB-01
+- [x] **T-LIB-02** Library item tagging (title, optional course, custom tags) with reducer validation.
+  Satisfies: FR-LIB-02, AC-LIB-02
+- [x] **T-LIB-03** IndexedDB blob store (database `compass_library_blobs`) plus state metadata via library actions.
+  Satisfies: FR-LIB-03, AC-LIB-03
+- [x] **T-LIB-04** Image preprocessing (max 1600 px on the longest edge, JPEG quality 0.8, each payload under 500 KB).
+  Satisfies: FR-LIB-04, AC-LIB-04
+- [x] **T-LIB-05** PDF text extraction via pdf.js and first-page rendering for scanned PDFs.
+  Satisfies: FR-LIB-05, AC-LIB-05
+- [x] **T-LIB-06** POST /api/study-extract (local server route and Vercel function) with multimodal AI call and strict JSON response.
+  Satisfies: FR-LIB-06, AC-LIB-06
+- [x] **T-LIB-07** No-key fallback: save the item with its raw text or image and show the note.
+  Satisfies: FR-LIB-07, AC-LIB-07
+- [x] **T-LIB-08** Library grid with search, filters, original preview and study guide tabs.
+  Satisfies: FR-LIB-08, AC-LIB-08
+- [x] **T-LIB-09** Item deletion removes the metadata row and the stored blob.
+  Satisfies: FR-LIB-09, AC-LIB-09
+- [x] **T-LIB-10** Export/import of library metadata via Settings.
+  Satisfies: FR-LIB-10, AC-LIB-10
+- [x] **T-LIB-11** Assistant digest of library notes and "Ask AI about this" per item.
+  Satisfies: FR-LIB-11, AC-LIB-11
 
 ## Open follow-ups (not built, intentionally)
 
@@ -194,5 +222,5 @@ These are recorded so they are not mistaken for defects:
 - Bounded multi-turn clarification in the assistant (Spec 006, FR-ASST-14).
 - Multi-device sync and conflict handling (Spec 001 open question).
 - Calendar (`.ics`) import and reminder notifications — out of scope for v1.
-- Grade prediction and what-if maths, cumulative CGPA and editable/per-course grading
-  scales — see spec 009 non-goals.
+- Grade prediction and what-if maths, and editable or per-course grading scales — see
+  spec 009 non-goals.

@@ -24,6 +24,7 @@ export function blankState() {
     foodCatalog: FOOD_CATALOG,
     conversation: null,
     chat: [],
+    library: [],
     flags: { showSampleBanner: false },
   };
 }

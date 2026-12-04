@@ -4,7 +4,11 @@
 // FR-ASST-06, FR-ASST-12, AC-ASST-09, NFR-FOUND-02,
 // FR-HLTH-08, FR-HLTH-09, FR-HLTH-10, FR-TASKS-01, FR-TASKS-02, FR-TASKS-03,
 // FR-TASKS-04, FR-TASKS-05, FR-ASST-14, FR-ASST-15, FR-ASST-16,
-// FR-GRADE-01, FR-GRADE-02
+// FR-GRADE-01, FR-GRADE-02,
+// FR-LIB-01, FR-LIB-02, FR-LIB-03, FR-LIB-04, FR-LIB-05, FR-LIB-06,
+// FR-LIB-07, FR-LIB-08, FR-LIB-09, FR-LIB-10, FR-LIB-11,
+// AC-LIB-01, AC-LIB-02, AC-LIB-03, AC-LIB-04, AC-LIB-05, AC-LIB-06,
+// AC-LIB-07, AC-LIB-08, AC-LIB-09, AC-LIB-10, AC-LIB-11
 //
 // The single mutation boundary. Called by the UI, the local assistant and the
 // optional model bridge alike. Pure apart from id generation; never throws.
@@ -117,6 +121,75 @@ function requireCourse(state, id) {
   if (!id) return { course: null };
   const course = find(state.courses, id);
   return course ? { course } : { error: 'That course no longer exists. Pick another one.' };
+}
+
+const FILE_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'webp'];
+
+// A list of trimmed, non-empty strings, de-duplicated.
+function stringList(value) {
+  if (value === undefined || value === null) return { list: [] };
+  if (!Array.isArray(value)) return { error: 'Expected a list.' };
+  const list = value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean);
+  return { list: [...new Set(list)] };
+}
+
+// [{ term, detail }]
+function formulaList(value) {
+  if (value === undefined || value === null) return { list: [] };
+  if (!Array.isArray(value)) return { error: 'Expected a list.' };
+  const list = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return { error: 'Each formula needs a term and a detail.' };
+    const term = text(item.term, 120);
+    if (!term) return { error: 'Each formula needs a term.' };
+    list.push({ term, detail: text(item.detail, 400) });
+  }
+  return { list };
+}
+
+// [{ front, back }]
+function flashcardList(value) {
+  if (value === undefined || value === null) return { list: [] };
+  if (!Array.isArray(value)) return { error: 'Expected a list.' };
+  const list = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return { error: 'Each flashcard needs a front and a back.' };
+    const front = text(item.front, 300);
+    const back = text(item.back, 600);
+    if (!front || !back) return { error: 'Each flashcard needs a front and a back.' };
+    list.push({ front, back });
+  }
+  return { list };
+}
+
+// [{ question, options, answer, explanation }]
+function quizList(value) {
+  if (value === undefined || value === null) return { list: [] };
+  if (!Array.isArray(value)) return { error: 'Expected a list.' };
+  const list = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return { error: 'Each quiz question must be an object.' };
+    const question = text(item.question, 300);
+    if (!question) return { error: 'Each quiz question needs a question.' };
+    if (!Array.isArray(item.options) || item.options.filter((option) => typeof option === 'string' && option.trim()).length < 2) {
+      return { error: `The question "${question}" needs at least two options.` };
+    }
+    const options = item.options.map((option) => String(option).trim()).filter(Boolean);
+    let answer = item.answer;
+    if (typeof answer === 'number') {
+      if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) {
+        return { error: `The answer for "${question}" must be an option index.` };
+      }
+      answer = options[answer];
+    } else if (typeof answer !== 'string') {
+      return { error: `The answer for "${question}" must be an option or an option index.` };
+    } else {
+      answer = answer.trim();
+    }
+    if (!options.includes(answer)) return { error: `The answer for "${question}" must match one of the options.` };
+    list.push({ question, options, answer, explanation: text(item.explanation, 400) });
+  }
+  return { list };
 }
 
 function taskDomainFromEntity(state, id) {
@@ -658,6 +731,70 @@ export function reduce(state, action) {
           },
           `Removed ${book.title}`,
         );
+      }
+
+      /* ------------------------------------------------------------- library */
+      case 'library.add': {
+        const title = text(action.title, 140);
+        if (!title) return bad('A library item needs a title.');
+        const fileType = typeof action.fileType === 'string' ? action.fileType : '';
+        if (!FILE_TYPES.includes(fileType)) return bad('A library item needs a file type: pdf, png, jpg, jpeg or webp.');
+        const courseCheck = requireCourse(state, action.courseId);
+        if (courseCheck.error) return bad(courseCheck.error);
+        const tagResult = stringList(action.tags);
+        if (tagResult.error) return bad(tagResult.error);
+        const item = {
+          id: uid('lib'),
+          title,
+          fileType,
+          courseId: courseCheck.course ? courseCheck.course.id : null,
+          tags: tagResult.list,
+          createdAt: dateOr(action.createdAt),
+          extractedText: text(action.extractedText, 20000),
+          summary: '',
+          keyConcepts: [],
+          formulasOrTerms: [],
+          flashcards: [],
+          quiz: [],
+        };
+        return ok({ ...state, library: [...(state.library || []), item] }, `Added ${title}`);
+      }
+
+      case 'library.update': {
+        const item = find(state.library || [], action.id);
+        if (!item) return bad('That library item no longer exists.');
+        const patch = { ...item };
+        if ('summary' in action) {
+          if (typeof action.summary !== 'string') return bad('summary must be text.');
+          patch.summary = action.summary.trim().slice(0, 2000);
+        }
+        if ('keyConcepts' in action) {
+          const keyResult = stringList(action.keyConcepts);
+          if (keyResult.error) return bad(keyResult.error);
+          patch.keyConcepts = keyResult.list;
+        }
+        if ('formulasOrTerms' in action) {
+          const formulaResult = formulaList(action.formulasOrTerms);
+          if (formulaResult.error) return bad(formulaResult.error);
+          patch.formulasOrTerms = formulaResult.list;
+        }
+        if ('flashcards' in action) {
+          const flashResult = flashcardList(action.flashcards);
+          if (flashResult.error) return bad(flashResult.error);
+          patch.flashcards = flashResult.list;
+        }
+        if ('quiz' in action) {
+          const quizResult = quizList(action.quiz);
+          if (quizResult.error) return bad(quizResult.error);
+          patch.quiz = quizResult.list;
+        }
+        return ok({ ...state, library: replace(state.library || [], item.id, patch) }, `Updated ${item.title}`);
+      }
+
+      case 'library.remove': {
+        const item = find(state.library || [], action.id);
+        if (!item) return bad('That library item no longer exists.');
+        return ok({ ...state, library: remove(state.library || [], item.id) }, `Removed ${item.title}`);
       }
 
       /* -------------------------------------------------------------- health */

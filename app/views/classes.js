@@ -1,7 +1,8 @@
 // Implements: FR-ACAD-01, FR-ACAD-02, FR-ACAD-03, FR-ACAD-04, FR-ACAD-05,
 // FR-ACAD-06, FR-ACAD-08, FR-ACAD-09, AC-ACAD-01, AC-ACAD-06,
 // FR-GRADE-01, FR-GRADE-02, FR-GRADE-04, FR-GRADE-05, FR-GRADE-06, FR-GRADE-07,
-// AC-GRADE-01, AC-GRADE-07, AC-GRADE-08, AC-GRADE-09
+// FR-GRADE-08, FR-GRADE-09, AC-GRADE-01, AC-GRADE-07, AC-GRADE-08, AC-GRADE-09,
+// AC-GRADE-10, AC-GRADE-11
 // Classes and coursework: timetable, course cards, one ordered assignment list.
 
 import { html, raw } from '../core/dom.js';
@@ -20,13 +21,14 @@ import {
   courseGrades,
   courseTermMinutes,
   courseWeekMinutes,
+  cumulativeGpa,
+  gradeTerms,
   itemOutOf,
   itemPercent,
   itemScore,
   itemWeight,
   nextAssignmentForCourse,
   openCountForCourse,
-  termGpa,
 } from '../core/selectors.js';
 import { DAYS } from '../core/reducer.js';
 import { openForm } from '../components/dialog.js';
@@ -57,7 +59,15 @@ export function render(state, ctx) {
   const today = todayISO();
   const buckets = assignmentBuckets(state, today);
   const gradeRows = courseGrades(state);
-  const gpa = termGpa(state, gradeRows);
+  const termGroups = gradeTerms(state, gradeRows);
+  const cumulative = cumulativeGpa(state, gradeRows);
+  const currentTerm = String(state.profile?.term || '').trim();
+  // The headline term is the profile's term even before it has grades, so the card never
+  // reports a past term's GPA as if it were the current one.
+  const focusTerm =
+    termGroups.find((group) => group.named && group.term === currentTerm) ||
+    termGroups.find((group) => group.gpa.gpa !== null) ||
+    termGroups[0];
   const plannedWeight = gradeRows.reduce((sum, row) => sum + row.grade.plannedWeight, 0);
   const gradedWeight = gradeRows.reduce((sum, row) => sum + row.grade.gradedWeight, 0);
   const coveredWeight = plannedWeight > 0 ? Math.round((gradedWeight / plannedWeight) * 100) : 0;
@@ -132,20 +142,29 @@ export function render(state, ctx) {
     ${(state.courses || []).length
       ? html`<section class="card">
           ${cardHead('Grades', {
-            sub: 'From recorded scores only — unmarked work waits in the remaining weight, it never lowers the average.',
+            sub: 'From recorded scores only — unmarked work waits in the remaining weight, it never lowers the average. Each term is scored on its own, then combined into a cumulative GPA.',
           })}
           <div class="card-body">
             <div class="stats">
               ${stat({
-                label: 'Term GPA',
-                value: gpa.gpa === null ? '—' : gpa.gpa.toFixed(2),
-                hint: gpa.counted.length
-                  ? `${gpa.counted.length} of ${gpa.total} classes · credit-weighted`
+                label: focusTerm && focusTerm.named ? `${focusTerm.term} GPA` : 'Term GPA',
+                value: focusTerm?.gpa.gpa == null ? '—' : focusTerm.gpa.gpa.toFixed(2),
+                hint: focusTerm
+                  ? focusTerm.gpa.counted.length
+                    ? `${focusTerm.gpa.counted.length} of ${focusTerm.gpa.total} ${plural(focusTerm.gpa.total, 'class', 'classes')} · credit-weighted`
+                    : 'No grades recorded yet'
+                  : 'No classes yet',
+              })}
+              ${stat({
+                label: 'Cumulative GPA',
+                value: cumulative.gpa === null ? '—' : cumulative.gpa.toFixed(2),
+                hint: cumulative.counted.length
+                  ? `${cumulative.counted.length} ${plural(cumulative.counted.length, 'class', 'classes')} across ${cumulative.terms} ${plural(cumulative.terms, 'term')}`
                   : 'No grades recorded yet',
               })}
               ${stat({
                 label: 'Credits counted',
-                value: gpa.credits,
+                value: cumulative.credits,
                 hint: 'Classes with a recorded grade',
               })}
               ${stat({
@@ -155,38 +174,53 @@ export function render(state, ctx) {
                 barValue: coveredWeight,
                 barMax: 100,
               })}
-              ${stat({
-                label: 'Classes graded',
-                value: `${gpa.counted.length}/${gpa.total}`,
-                hint: 'The rest have no score yet',
-              })}
             </div>
-            <table class="metric-table">
-              <tbody>
-                ${gradeRows.map(
-                  ({ course, grade }) => html`<tr>
-                    <td>
-                      <strong>${course.code}</strong>
-                      <span class="muted"> · ${course.credits ? `${course.credits} cr` : 'no credits'}</span>
-                    </td>
-                    <td>
-                      ${grade.percent === null
-                        ? html`<span class="muted">No grades yet</span>`
-                        : pill(`${grade.letter} · ${fmtPercent(grade.percent)}%`, gradeTone(grade.percent))}
-                    </td>
-                    <td class="muted">
-                      ${grade.plannedWeight
-                        ? `${grade.gradedWeight} / ${grade.plannedWeight}% weight`
-                        : 'No weight set'}
-                      ${grade.scoredWithoutWeight.length
-                        ? pill(`${grade.scoredWithoutWeight.length} not counted`, 'rose')
-                        : ''}
-                    </td>
-                    <td class="muted">${course.targetGrade ? `Target ${course.targetGrade}` : '—'}</td>
-                  </tr>`,
-                )}
-              </tbody>
-            </table>
+            ${termGroups.map(
+              (group) => html`<div class="section" style="margin-top:16px">
+                <div class="section-label">
+                  <span
+                    >${group.term} · ${group.rows.length}
+                    ${plural(group.rows.length, 'class', 'classes')}</span
+                  >
+                  <span
+                    >${group.gpa.gpa === null
+                      ? 'No grades yet'
+                      : `GPA ${group.gpa.gpa.toFixed(2)} · ${group.gpa.credits} cr`}</span
+                  >
+                </div>
+                <table class="metric-table">
+                  <tbody>
+                    ${group.rows.map(
+                      ({ course, grade }) => html`<tr>
+                        <td>
+                          <strong>${course.code}</strong>
+                          <span class="muted"> · ${course.credits ? `${course.credits} cr` : 'no credits'}</span>
+                        </td>
+                        <td>
+                          ${grade.percent === null
+                            ? html`<span class="muted">No grades yet</span>`
+                            : pill(`${grade.letter} · ${fmtPercent(grade.percent)}%`, gradeTone(grade.percent))}
+                        </td>
+                        <td class="muted">
+                          ${grade.plannedWeight
+                            ? `${grade.gradedWeight} / ${grade.plannedWeight}% weight`
+                            : 'No weight set'}
+                          ${grade.scoredWithoutWeight.length
+                            ? pill(`${grade.scoredWithoutWeight.length} not counted`, 'rose')
+                            : ''}
+                        </td>
+                        <td class="muted">${course.targetGrade ? `Target ${course.targetGrade}` : '—'}</td>
+                      </tr>`,
+                    )}
+                  </tbody>
+                </table>
+                ${group.gpa.excluded.length && group.gpa.counted.length
+                  ? html`<p class="help">Left out of this term's GPA until they have a score: ${group.gpa.excluded
+                      .map((row) => row.course.code)
+                      .join(', ')}.</p>`
+                  : ''}
+              </div>`,
+            )}
             ${overweight.length
               ? html`<p class="help">Weight adds up to more than 100% in ${overweight
                   .map((row) => row.course.code)
@@ -195,14 +229,9 @@ export function render(state, ctx) {
             ${unscored.length
               ? html`<p class="help">Scored but not counted — no weight set: ${unscored.join('; ')}.</p>`
               : ''}
-            ${gpa.excluded.length && gpa.counted.length
-              ? html`<p class="help">Left out of the GPA until they have a score: ${gpa.excluded
-                  .map((row) => row.course.code)
-                  .join(', ')}.</p>`
-              : ''}
             <p class="help">
               Scale: 90+ A+, 85+ A, 80+ A-, 75+ B+, 70+ B, 65+ B-, 60+ C+, 55+ C, 50+ D, below F.
-              The GPA is weighted by credits.
+              Every GPA is weighted by credits, and the cumulative figure combines each term in the app.
             </p>
           </div>
         </section>`

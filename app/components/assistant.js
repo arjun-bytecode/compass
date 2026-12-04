@@ -71,6 +71,8 @@ export function createAssistant(ctx) {
   const form = element.querySelector('[data-composer]');
   let pending = false;
   let answeredBy = { source: 'local', model: '' };
+  let bridgeStatusValue = null;
+  let modelErrorNote = null;
   let pendingConfirmActions = [];
   let pendingConfirmSnapshot = null;
 
@@ -149,6 +151,10 @@ export function createAssistant(ctx) {
         .join('');
     }
 
+    if (modelErrorNote) {
+      chatEl.insertAdjacentHTML('beforeend', `<div class="msg"><div class="msg-bubble">${escapeText(modelErrorNote)}</div></div>`);
+    }
+
     if (pending) {
       chatEl.insertAdjacentHTML(
         'beforeend',
@@ -167,7 +173,11 @@ export function createAssistant(ctx) {
   }
 
   function updateBadge() {
-    if (answeredBy.source === 'model') {
+    if (bridgeStatusValue && bridgeStatusValue.available) {
+      badge.textContent = bridgeStatusValue.model || 'Model';
+      badge.classList.add('is-live');
+      badge.title = 'Answered by the model bridge';
+    } else if (answeredBy.source === 'model') {
       badge.textContent = answeredBy.model ? `Model · ${answeredBy.model}` : 'Model';
       badge.classList.add('is-live');
       badge.title = 'Answered by the configured model bridge, then validated locally';
@@ -229,18 +239,21 @@ export function createAssistant(ctx) {
     let source = 'local';
     let model = '';
 
-    if (ctx.state.settings?.aiEnabled) {
-      const status = await bridgeStatus();
-      if (status.available) {
-        try {
-          const answer = await askModel(text, ctx.state, ctx.state.chat || []);
-          reply = answer.reply;
-          actions = answer.actions || [];
-          source = 'model';
-          model = answer.model || '';
-        } catch {
-          reply = '';
-        }
+    modelErrorNote = null;
+    const status = await bridgeStatus();
+    bridgeStatusValue = status;
+    if (status.available) {
+      try {
+        const answer = await askModel(text, ctx.state, ctx.state.chat || []);
+        reply = answer.reply;
+        actions = answer.actions || [];
+        source = 'model';
+        model = answer.model || '';
+      } catch (error) {
+        const statusText = error && error.status ? `HTTP ${error.status}` : 'network';
+        const bodyText = error && error.body ? ` ${error.body}` : '';
+        console.error(`/api/assistant failed: ${statusText}${bodyText}`);
+        modelErrorNote = `AI unavailable (${statusText}) — fell back to local engine`;
       }
     }
 
@@ -353,8 +366,12 @@ export function createAssistant(ctx) {
   backdrop.addEventListener('click', close);
 
   updateBadge();
+  bridgeStatus().then((status) => {
+    bridgeStatusValue = status;
+    updateBadge();
+  });
 
-  return { element, backdrop, open, close, toggle, refresh };
+  return { element, backdrop, open, close, toggle, refresh, send };
 }
 
 function escapeText(value) {

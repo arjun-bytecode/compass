@@ -2,7 +2,7 @@
 // FR-READ-06, FR-READ-07, FR-HLTH-02, FR-HLTH-03, FR-HLTH-05, FR-REV-02,
 // FR-REV-03, FR-REV-05, NFR-REV-01, NFR-read-01,
 // FR-GRADE-03, FR-GRADE-04, FR-GRADE-05, FR-GRADE-06, FR-GRADE-07,
-// NFR-GRADE-01, NFR-GRADE-02
+// FR-GRADE-08, FR-GRADE-09, NFR-GRADE-01, NFR-GRADE-02
 // Every number in the UI comes from here. No view computes its own totals.
 
 import {
@@ -562,8 +562,9 @@ export function courseGrades(state) {
 }
 
 /**
- * FR-GRADE-05: a projection over recorded grades only, credit-weighted.
- * Courses without a score are named as excluded rather than counted as zero.
+ * FR-GRADE-05: a projection over recorded grades only, credit-weighted, for whatever
+ * rows it is given — one term or all of them. Courses without a score are named as
+ * excluded rather than counted as zero.
  * Pass rows from `courseGrades(state)` to avoid recomputing them.
  */
 export function termGpa(state, rows = null) {
@@ -593,4 +594,40 @@ export function termGpa(state, rows = null) {
     excluded,
     total: list.length,
   };
+}
+
+/** Label used for courses with no stored term (FR-GRADE-08). */
+export const NO_TERM_LABEL = 'No term set';
+
+/**
+ * FR-GRADE-08: rows grouped by their course's stored term, in the order terms first
+ * appear, with unnamed courses last. Each group carries its own GPA.
+ */
+export function gradeTerms(state, rows = null) {
+  const list = rows || courseGrades(state);
+  const byTerm = new Map();
+
+  for (const row of list) {
+    const term = String(row.course.term || '').trim();
+    const key = term || NO_TERM_LABEL;
+    if (!byTerm.has(key)) byTerm.set(key, { term: key, named: Boolean(term), rows: [] });
+    byTerm.get(key).rows.push(row);
+  }
+
+  return [...byTerm.values()]
+    .sort((a, b) => (a.named === b.named ? 0 : a.named ? -1 : 1))
+    .map((group) => ({ ...group, gpa: termGpa(state, group.rows) }));
+}
+
+/**
+ * FR-GRADE-09: every counted course across every stored term. A course with no term
+ * still counts towards the cumulative figure, and the number of terms is reported.
+ */
+export function cumulativeGpa(state, rows = null) {
+  const list = rows || courseGrades(state);
+  const gpa = termGpa(state, list);
+  const terms = new Set(
+    gpa.counted.map((row) => String(row.course.term || '').trim() || NO_TERM_LABEL),
+  );
+  return { ...gpa, terms: terms.size };
 }

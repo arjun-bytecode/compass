@@ -17,6 +17,7 @@ import * as classes from './views/classes.js';
 import * as projects from './views/projects.js';
 import * as goals from './views/goals.js';
 import * as books from './views/books.js';
+import * as library from './views/library.js';
 import * as health from './views/health.js';
 import * as review from './views/review.js';
 import * as settings from './views/settings.js';
@@ -27,6 +28,7 @@ const ROUTES = [
   { key: 'projects', label: 'Projects', icon: 'projects', view: projects, hint: 'Things you are building' },
   { key: 'goals', label: 'Goals', icon: 'goals', view: goals, hint: 'Short and long term' },
   { key: 'books', label: 'Books', icon: 'books', view: books, hint: 'The shelf' },
+  { key: 'library', label: 'Library', icon: 'book', view: library, hint: 'Study vault and study guides' },
   { key: 'health', label: 'Health', icon: 'health', view: health, hint: 'Body and rest' },
   { key: 'review', label: 'Review', icon: 'review', view: review, hint: 'The week in numbers' },
   { key: 'settings', label: 'Settings', icon: 'settings', view: settings, hint: 'Your setup and data' },
@@ -64,6 +66,9 @@ const ctx = {
   },
   openAssistant() {
     assistant?.open();
+  },
+  sendAssistant(text) {
+    if (assistant && typeof assistant.send === 'function') assistant.send(String(text || '').trim());
   },
   exportData() {
     store.persistNow();
@@ -298,6 +303,7 @@ function updateChrome(state, route) {
     projects: (state.projects || []).filter((project) => project.status === 'active').length,
     goals: (state.goals || []).filter((goal) => goal.status === 'active').length,
     books: (state.books || []).filter((book) => book.status === 'reading').length,
+    library: (state.library || []).length,
     health: 0,
     review: 0,
     settings: 0,

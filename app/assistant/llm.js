@@ -1,4 +1,4 @@
-// Implements: FR-ASST-09, FR-ASST-10, NFR-ASST-02
+// Implements: FR-ASST-09, FR-ASST-10, FR-LIB-11, NFR-ASST-02
 // Optional model bridge client. Sends a digest, never the store. Any failure is
 // swallowed and reported as "unavailable" so the local engine answers instead.
 
@@ -68,6 +68,7 @@ export function stateDigest(state, today = todayISO()) {
       progress,
       milestones: (milestones || []).map(({ id, title, done }) => ({ id, title, done })),
     })),
+    library: (state.library || []).map(({ id, title, summary }) => ({ id, title, summary })),
     week: {
       studyMinutes: stats.studyMinutes,
       sessions: stats.sessions,
@@ -97,7 +98,12 @@ export async function askModel(message, state, history = []) {
     });
 
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `Bridge responded ${response.status}`);
+    if (!response.ok) {
+      const error = new Error(data.error || `Bridge responded ${response.status}`);
+      error.status = response.status;
+      error.body = JSON.stringify(data);
+      throw error;
+    }
     if (!data.reply || typeof data.reply !== 'string') throw new Error('Bridge returned no reply');
 
     return {

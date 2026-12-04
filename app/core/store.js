@@ -10,7 +10,7 @@ import { isISODate, todayISO } from './format.js';
 export const STORAGE_KEY = 'compass.state.v1';
 export const STATE_VERSION = 1;
 
-const COLLECTIONS = ['courses', 'assignments', 'projects', 'goals', 'books', 'health', 'logs', 'tasks', 'foodLogs', 'foodCatalog', 'chat'];
+const COLLECTIONS = ['courses', 'assignments', 'projects', 'goals', 'books', 'health', 'logs', 'tasks', 'foodLogs', 'foodCatalog', 'chat', 'library'];
 
 function arrayOf(value) {
   return Array.isArray(value) ? value : [];
@@ -56,6 +56,20 @@ export function normalizeState(raw) {
   if (raw.tasks) next.tasks = withIds(raw.tasks).filter((item) => item.title);
   if (raw.foodLogs) next.foodLogs = withIds(raw.foodLogs).filter((item) => item.foodName && isISODate(item.date));
   if (raw.foodCatalog) next.foodCatalog = withIds(raw.foodCatalog).filter((item) => item.name);
+  if (raw.library) {
+    next.library = withIds(raw.library).filter((item) => item.id && item.title && typeof item.fileType === 'string');
+    next.library = next.library.map((item) => ({
+      ...item,
+      courseId: typeof item.courseId === 'string' ? item.courseId : null,
+      tags: arrayOf(item.tags),
+      extractedText: typeof item.extractedText === 'string' ? item.extractedText : '',
+      summary: typeof item.summary === 'string' ? item.summary : '',
+      keyConcepts: arrayOf(item.keyConcepts).filter((key) => typeof key === 'string'),
+      formulasOrTerms: arrayOf(item.formulasOrTerms).filter((formula) => formula && typeof formula === 'object' && typeof formula.term === 'string'),
+      flashcards: arrayOf(item.flashcards).filter((card) => card && typeof card === 'object' && typeof card.front === 'string' && typeof card.back === 'string'),
+      quiz: arrayOf(item.quiz),
+    }));
+  }
 
   for (const key of COLLECTIONS) next[key] = arrayOf(next[key]);
 

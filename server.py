@@ -32,7 +32,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MAX_BODY = 256 * 1024
+MAX_BODY = 1024 * 1024
 DEFAULT_BASE = "https://freebuff.com/api/v1/paid"
 DEFAULT_MODEL = "gpt-4o-mini"
 
@@ -115,7 +115,7 @@ class Bridge:
             raise RuntimeError("No API key configured for the assistant bridge.")
 
         today = digest.get("today") or date.today().isoformat()
-        system = SYSTEM_PROMPT.format(today=today)
+        system = SYSTEM_PROMPT.replace("{today}", today)
         user = json.dumps({"message": message, "digest": digest}, ensure_ascii=False)
 
         messages = [{"role": "system", "content": system}]
@@ -131,8 +131,6 @@ class Bridge:
                 "model": self.model,
                 "messages": messages,
                 "temperature": 0.2,
-                "max_tokens": 700,
-                "response_format": {"type": "json_object"},
             }
         ).encode("utf-8")
 

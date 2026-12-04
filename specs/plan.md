@@ -14,6 +14,10 @@ app/components/       shell chrome, dialogs, assistant panel, shared bits
 app/assistant/        local intent engine, NLU, insights
 app/data/sample.js   seed data
 app/data/nutrition.js built-in food catalog (deterministic nutrition values)
+app/core/libraryStore.js IndexedDB blob store for Library files
+app/core/libraryExtract.js PDF/image preprocessing and the study-extract call
+app/views/library.js  Library route (vault, tags, study guide tabs)
+api/study-extract.py Vercel function for POST /api/study-extract
 server.py             optional static server + optional model bridge
 tools/check_specs.py  spec ↔ tasks ↔ code traceability check
 ```
@@ -60,6 +64,7 @@ One plain object, one `localStorage` key (`compass.state.v1`):
   foodCatalog: [{ id, name, nutrients }],
   conversation: null | { missing: 'task-domain' | 'task-title' | 'food-name' | 'food-quantity', values: {} },
   chat: [{ id, role, content, at, actions }],
+  library: [{ id, title, fileType, courseId, tags, createdAt, extractedText, summary, keyConcepts, formulasOrTerms, flashcards, quiz }],
   flags: { showSampleBanner: boolean }
 }
 ```
@@ -80,6 +85,9 @@ overwrite unrelated rows.
 Validation is grouped by action family:
 
 - unknown `type` → rejected
+- `library.add` requires a non-empty id, title and fileType; courseId must match an existing course; tags is a list of strings
+- `library.update` requires a known id and valid study guide fields (summary, keyConcepts, formulasOrTerms, flashcards, quiz)
+- `library.remove` deletes a Library item
 - `course.create` requires a non-empty code and title
 - `assignment.create` requires a title and a valid `kind`; `due` must match `YYYY-MM-DD`;
   `weight` is clamped to 0–100 and a blank score is stored as `null`, so no score is

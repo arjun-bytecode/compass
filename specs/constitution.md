@@ -18,7 +18,9 @@ not a trade-off. Amendments require a note in `specs/README.md` → Decisions lo
 - The app works with no account, no network, and no build step.
 - Student data lives in this browser (`localStorage`) and leaves only through an
   explicit export, or through the optional assistant bridge that the operator turns on.
-- No analytics, no telemetry, no third-party scripts loaded at runtime.
+  File blobs for the Library live in IndexedDB, not in localStorage.
+- No analytics, no telemetry, no third-party scripts loaded at runtime, except the one
+  pinned pdf.js CDN module named in the decisions log (spec 010).
 - The optional AI bridge keeps credentials server-side. A key never reaches the browser.
 
 ## 3. One action contract
@@ -48,12 +50,13 @@ not a trade-off. Amendments require a note in `specs/README.md` → Decisions lo
 ## 6. Small, boring technology
 
 - No runtime dependencies and no build step. Vanilla ES modules, one CSS file,
-  Python 3 standard library for the optional server.
+  Python 3 standard library for the optional server. The only third-party script is
+  the pinned pdf.js CDN module named in the decisions log (spec 010).
 - Prefer editing an existing module over adding a new abstraction. New files need a
   reason a reader can see in `specs/plan.md`.
 
 ## 7. Scope discipline
 
-- The tracker covers five domains: classes, projects, goals, books, health.
+- The tracker covers six domains: classes, projects, goals, books, health, library.
 - Explicit non-goals are listed per spec and are not built by accident (grade
   prediction, external nutrition databases, social features, calendar sync, notifications).

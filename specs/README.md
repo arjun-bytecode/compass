@@ -16,7 +16,8 @@ implementation of it. If you are changing behaviour, change the spec in the same
    [006 assistant](006-assistant/spec.md) →
    [007 review](007-review/spec.md) →
    [008 tasks](008-tasks/spec.md) →
-   [009 grades](009-grades/spec.md)
+   [009 grades](009-grades/spec.md) →
+   [010 library](010-library/spec.md)
 4. [`tasks.md`](tasks.md) — the work breakdown with requirement traceability.
 
 ## The loop
@@ -45,7 +46,7 @@ idea
 
 | Prefix | Meaning |
 | --- | --- |
-| `FR-<AREA>-<nn>` | Functional requirement. Areas: `FOUND`, `ACAD`, `GOAL`, `READ`, `HLTH`, `ASST`, `REV`, `TASKS`, `GRADE`. |
+| `FR-<AREA>-<nn>` | Functional requirement. Areas: `FOUND`, `ACAD`, `GOAL`, `READ`, `HLTH`, `ASST`, `REV`, `TASKS`, `GRADE`, `LIB`. |
 | `AC-<AREA>-<nn>` | Acceptance criterion. Must be observable from the UI or a pure function. |
 | `NFR-<AREA>-<nn>` | Non-functional constraint. |
 | `T-<AREA>-<nn>` | Implementation task. |
@@ -71,7 +72,10 @@ and say why. That keeps old commits and discussions interpretable.
 | 2026-12-03 | Calorie/macro counting added to the health spec; the source is a local food catalog, not an external database. | The app is offline-first (no runtime dependencies, no network without the opt-in model bridge), so nutrition values come from a deterministic built-in catalog. |
 | 2026-12-03 | Task entity and chat-driven task scheduling specified in spec 008. | The chat must create tasks ("schedule task: X by Friday") that surface in Today and their domain tab; no task concept existed before. |
 | 2026-12-03 | Multi-turn clarification and confirmation cards are in scope for the assistant. | The chat must help with advices by remembering missing details and confirming proposed writes before they reach the store. |
+| 2026-12-04 | Grades are grouped by each course's stored term, with a cumulative GPA across terms; per-term GPA snapshots stay out of scope. | Every course already stores a term, so one blended "term GPA" was wrong as soon as a student held more than one semester in the store. |
 | 2026-12-03 | Recorded grades, weighted course grades and a term GPA projection are specified in spec 009; grade prediction stays a non-goal. | A stored target grade with no recorded score cannot answer "what am I on?". Weights and scores live on the coursework row, and every grade is recomputed from state on a single fixed scale, so no forecast is invented. |
+| 2026-12-04 | The Library is spec 010 (area LIB) and stores raw file blobs in IndexedDB; metadata lives in state through reducer actions. | File blobs exceed the localStorage quota, and the spec-checker only knows the declared areas. |
+| 2026-12-04 | The only third-party script is the pinned pdf.js CDN module (spec 010). | PDFs need text extraction and scanned-page rendering; the constitution's no-CDN-script rule is amended by this decision log. |
 
 ## What the checker proves (and does not)
 
