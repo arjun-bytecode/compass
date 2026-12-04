@@ -97,7 +97,7 @@ vercel          # or: vercel --prod
 
 Set the bridge variables on the Vercel project: `AI_API_KEY` (or
 `OPENAI_API_KEY`), `AI_BASE_URL` (default `https://freebuff.com/api/v1/paid`)
-and `AI_MODEL` (default `gpt-4o-mini`). Without a key the deployed app still
+and `AI_MODEL` (default `gemini-3.5-flash-lite`). Without a key the deployed app still
 works: the bridge reports `available: false` and the assistant uses the local
 engine.
 

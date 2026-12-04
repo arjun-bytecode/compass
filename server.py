@@ -11,7 +11,7 @@ Configuration (environment variables win over .env):
 
   AI_API_KEY or OPENAI_API_KEY   provider key           (never sent to the browser)
   AI_BASE_URL                    OpenAI-compatible base (default: Freebuff)
-  AI_MODEL                       model id               (default: gpt-4o-mini)
+  AI_MODEL                       model id               (default: gemini-3.5-flash-lite)
 
 The server binds loopback by default. It is a single-user local tool: do not expose
 it to a network without putting authentication in front of it.
@@ -38,7 +38,7 @@ MAX_BODY = 1024 * 1024
 MAX_EXTRACT_BODY = 4_500_000
 MAX_EXTRACT_IMAGES = 4
 DEFAULT_BASE = "https://freebuff.com/api/v1/paid"
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 ACTION_REFERENCE = """
 Available actions (emit only these; ids must come from the digest):
