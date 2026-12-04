@@ -23,6 +23,7 @@ import {
 import {
   assignmentBuckets,
   atRiskGoals,
+  enabledTrackers,
   currentBook,
   goalProgress,
   healthWeek,
@@ -255,6 +256,39 @@ function foodHandler(text, raw, state, today) {
   ]);
 }
 
+// FR-WORK-12: "solved 3 LeetCode problems" and "hit 120g protein" land on the
+// student's own trackers. Matched by name words, so a renamed tracker still works.
+function trackerHandler(text, state, today) {
+  const trackers = enabledTrackers(state).slice().sort((a, b) => b.name.length - a.name.length);
+  for (const tracker of trackers) {
+    const words = String(tracker.name)
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 2 && !['the', 'and', 'for'].includes(word));
+    const aliases = words.length ? words : [String(tracker.name).toLowerCase()];
+    if (!aliases.some((word) => text.includes(word))) continue;
+
+    if (tracker.type === 'boolean' || /\b(did|done|finished|completed|ticked)\b/.test(text)) {
+      return result(`Marked ${tracker.name} done for today.`, [
+        { type: 'tracker.log', trackerId: tracker.id, value: 1, date: today },
+      ]);
+    }
+
+    const match = text.match(/(\d+(?:\.\d+)?)/);
+    if (!match) {
+      return ask(`How many ${tracker.unit || 'units'} of ${tracker.name}? Give a number, for example 3.`);
+    }
+    const value = Number(match[1]);
+    if (!Number.isFinite(value) || value < 0) {
+      return ask(`How many ${tracker.unit || 'units'} of ${tracker.name}?`);
+    }
+    return result(`Logged ${value} ${tracker.unit} \u00b7 ${tracker.name}.`, [
+      { type: 'tracker.log', trackerId: tracker.id, value, date: today },
+    ]);
+  }
+  return null;
+}
+
 function conversationClear() {
   return { type: 'chat.setContext', missing: null };
 }
@@ -400,6 +434,9 @@ export function interpret(message, state, now = new Date()) {
     const project = projectHandler(text, raw, state, today);
     if (project) return project;
   }
+
+  const tracker = trackerHandler(text, state, today);
+  if (tracker) return tracker;
 
   const fallbackStudy = studyHandler(text, state, today, { soft: true });
   if (fallbackStudy) return fallbackStudy;

@@ -21,8 +21,13 @@ import {
   courseGrades,
   courseTermMinutes,
   courseWeekMinutes,
+  activeCourses,
+  archivedCourses,
+  GRADING_PRESETS,
   cumulativeGpa,
   gradeTerms,
+  resolveGradingScale,
+  scaleIsPercent,
   itemOutOf,
   itemPercent,
   itemScore,
@@ -75,6 +80,12 @@ export function render(state, ctx) {
   const unscored = gradeRows.flatMap((row) =>
     row.grade.scoredWithoutWeight.map((item) => `${item.title} · ${row.course.code}`),
   );
+  // FR-WORK-07 / AC-WORK-05: the scale decides both the mapping and the label.
+  const scale = resolveGradingScale(state);
+  const pointLabel = scaleIsPercent(scale) ? 'Average %' : 'GPA';
+  const scaleText = scale.entries
+    .map((entry) => `${entry.min}% ${entry.letter}${scaleIsPercent(scale) ? '' : ` ${entry.points}`}`)
+    .join(' · ');
   const filter = ctx.ui.classesFilter || 'open';
   const counts = {
     open: buckets.overdue.length + buckets.today.length + buckets.week.length + buckets.later.length,
@@ -120,7 +131,7 @@ export function render(state, ctx) {
       <div class="card-body">
         <div class="timetable">
           ${DAYS.map((day) => {
-            const courses = (state.courses || [])
+            const courses = activeCourses(state)
               .filter((course) => (course.meetingDays || []).includes(day))
               .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
             return html`<div class="tt-day">
@@ -147,7 +158,7 @@ export function render(state, ctx) {
           <div class="card-body">
             <div class="stats">
               ${stat({
-                label: focusTerm && focusTerm.named ? `${focusTerm.term} GPA` : 'Term GPA',
+                label: focusTerm && focusTerm.named ? `${focusTerm.term} ${pointLabel}` : `Term ${pointLabel}`.trim(),
                 value: focusTerm?.gpa.gpa == null ? '—' : focusTerm.gpa.gpa.toFixed(2),
                 hint: focusTerm
                   ? focusTerm.gpa.counted.length
@@ -156,7 +167,7 @@ export function render(state, ctx) {
                   : 'No classes yet',
               })}
               ${stat({
-                label: 'Cumulative GPA',
+                label: scaleIsPercent(scale) ? 'Cumulative average' : 'Cumulative GPA',
                 value: cumulative.gpa === null ? '—' : cumulative.gpa.toFixed(2),
                 hint: cumulative.counted.length
                   ? `${cumulative.counted.length} ${plural(cumulative.counted.length, 'class', 'classes')} across ${cumulative.terms} ${plural(cumulative.terms, 'term')}`
@@ -185,7 +196,7 @@ export function render(state, ctx) {
                   <span
                     >${group.gpa.gpa === null
                       ? 'No grades yet'
-                      : `GPA ${group.gpa.gpa.toFixed(2)} · ${group.gpa.credits} cr`}</span
+                      : `${pointLabel} ${group.gpa.gpa.toFixed(2)} · ${group.gpa.credits} cr`}</span
                   >
                 </div>
                 <table class="metric-table">
@@ -230,8 +241,9 @@ export function render(state, ctx) {
               ? html`<p class="help">Scored but not counted — no weight set: ${unscored.join('; ')}.</p>`
               : ''}
             <p class="help">
-              Scale: 90+ A+, 85+ A, 80+ A-, 75+ B+, 70+ B, 65+ B-, 60+ C+, 55+ C, 50+ D, below F.
-              Every GPA is weighted by credits, and the cumulative figure combines each term in the app.
+              Scale (${GRADING_PRESETS[scale.preset]?.label || '4.0 GPA'}): ${scaleText}.
+              Every ${pointLabel} is weighted by credits, and the cumulative figure combines each
+              term in the app. Change the scale in Settings, under Workspace.
             </p>
           </div>
         </section>`
@@ -239,12 +251,12 @@ export function render(state, ctx) {
 
     <div class="section">
       <div class="section-label">
-        <span>${(state.courses || []).length} ${plural((state.courses || []).length, 'class', 'classes')}</span>
+        <span>${activeCourses(state).length} ${plural(activeCourses(state).length, 'class', 'classes')}</span>
         <span>${fmtMinutes((state.courses || []).reduce((sum, course) => sum + courseWeekMinutes(state, course.id), 0))} studied this week</span>
       </div>
-      ${(state.courses || []).length
+      ${activeCourses(state).length
         ? html`<div class="grid grid-auto">
-            ${(state.courses || []).map((course) => {
+            ${activeCourses(state).map((course) => {
               const next = nextAssignmentForCourse(state, course.id);
               const open = openCountForCourse(state, course.id);
               const grade = courseGrade(state, course.id);
@@ -298,6 +310,7 @@ export function render(state, ctx) {
                     <button class="btn btn-sm btn-ghost" data-act="add-assignment" data-id="${course.id}">${raw(icon('plus', { size: 13 }))} Work</button>
                   </div>
                   <div class="inline">
+                    <button class="btn btn-sm btn-ghost" data-act="archive-course" data-id="${course.id}">${course.archived ? 'Restore' : 'Archive'}</button>
                     ${iconButton('edit', `Edit ${course.code}`, `data-act="edit-course" data-id="${course.id}"`)}
                     ${iconButton('trash', `Delete ${course.code}`, `data-act="delete-course" data-id="${course.id}" class="is-danger"`)}
                   </div>
@@ -311,6 +324,23 @@ export function render(state, ctx) {
             body: 'Add the classes you are actually taking. Everything else — assignments, study hours, the timetable — hangs off them.',
             actionHtml: '<button class="btn btn-primary btn-sm" data-act="add-course">Add your first class</button>',
           })}
+      ${archivedCourses(state).length
+        ? html`<div class="section" style="margin-top:14px">
+            <div class="section-label">
+              <span>Archived · ${archivedCourses(state).length}</span>
+              <span>Kept in the grade tables</span>
+            </div>
+            <div class="archived-list">
+              ${archivedCourses(state).map(
+                (course) => html`<span class="archived-chip">
+                  <i class="dot dot-${course.color}"></i>
+                  <span>${course.code} · ${course.title}</span>
+                  <button class="link-btn" data-act="archive-course" data-id="${course.id}">Restore</button>
+                </span>`,
+              )}
+            </div>
+          </div>`
+        : ''}
     </div>
 
     <div class="section">
@@ -603,6 +633,16 @@ export function mount(root, state, ctx) {
     switch (act) {
       case 'add-course':
         return openCourseForm(ctx);
+      case 'archive-course': {
+        if (!course) return;
+        const result = ctx.dispatch({ type: 'course.update', id: course.id, archived: !course.archived });
+        if (result.ok) {
+          ctx.toast(course.archived ? `${course.code} restored` : `${course.code} archived`);
+        } else {
+          ctx.toast(result.error, 'error');
+        }
+        return;
+      }
       case 'edit-course':
         return openCourseForm(ctx, course);
       case 'delete-course': {

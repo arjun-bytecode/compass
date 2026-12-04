@@ -5,7 +5,7 @@
 import { html } from '../core/dom.js';
 import { cardHead, emptyState } from '../components/ui.js';
 import { fmtDate } from '../core/format.js';
-import { tasksForDomain } from '../core/selectors.js';
+import { activeCourses, tasksForDomain } from '../core/selectors.js';
 
 export function submit(ctx, action, success) {
   const result = ctx.dispatch(action);
@@ -15,7 +15,8 @@ export function submit(ctx, action, success) {
 }
 
 export function courseSelectOptions(state, { empty = 'Unfiled (no class)' } = {}) {
-  return (state.courses || []).map((course) => ({
+  // FR-WORK-08: archived classes are not offered for new work or uploads.
+  return activeCourses(state).map((course) => ({
     value: course.id,
     label: `${course.code} — ${course.title}`,
   })).concat(empty ? [{ value: '', label: empty }] : []);

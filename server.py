@@ -54,6 +54,7 @@ Available actions (emit only these; ids must come from the digest):
 {"type":"goal.milestone.toggle","goalId":"...","milestoneId":"..."}
 {"type":"project.create","title":"...","nextAction":"...","targetDate":"YYYY-MM-DD or empty"}
 {"type":"project.log","id":"...","minutes":90,"date":"YYYY-MM-DD"}
+{"type":"tracker.log","trackerId":"...","value":3,"date":"YYYY-MM-DD"}
 """.strip()
 
 SYSTEM_PROMPT = f"""You are the assistant inside Compass, a student's local tracker.
@@ -71,7 +72,11 @@ Respond with JSON only:
 If the message cannot be mapped to an action, return an empty actions array and reply
 with one clarifying question. If a course does not match the digest, use courseId null
 and say the item was filed under Unfiled. Dates are YYYY-MM-DD; never use relative
-words inside action fields.""".strip()
+words inside action fields.
+
+The digest lists the student's own trackers under "trackers", each with an id, unit and
+type. Log one with tracker.log using that id. Use only trackers present in the digest;
+never invent a tracker, and never mix a tracker amount into study or health actions.""".strip()
 
 EXTRACT_PROMPT = """You are the study-guide generator inside Compass, a student's local tracker.
 Turn the supplied study material (extracted PDF text, or rendered page images) into a

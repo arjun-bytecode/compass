@@ -3,15 +3,30 @@
 // Dates are relative to "today" so the sample never looks stale.
 
 import { addDays, startOfWeek, todayISO } from '../core/format.js';
+import { defaultGradingScale } from '../core/selectors.js';
 import { FOOD_CATALOG } from './nutrition.js';
 
 export function blankState() {
   const now = new Date().toISOString();
   return {
     version: 1,
-    meta: { createdAt: now, updatedAt: now, sample: false },
+    meta: { createdAt: now, updatedAt: now, sample: false, onboarded: false },
     profile: { name: '', term: '', school: '' },
-    settings: { aiEnabled: false, aiModel: '', theme: 'light', accent: 'teal', density: 'comfortable', weekTargets: { studyMinutes: 600, sessions: 3 } },
+    settings: {
+      aiEnabled: false,
+      aiModel: '',
+      theme: 'light',
+      accent: 'teal',
+      density: 'comfortable',
+      weekTargets: { studyMinutes: 600, sessions: 3 },
+      // FR-WORK-02, FR-WORK-03: daily targets and the saved grading scale.
+      dailyTargets: { sleepHours: 8, studyHours: 3 },
+      gradingScale: defaultGradingScale(),
+      // FR-WORK-09: which dashboard modules are shown.
+      widgets: { dueSoon: true, classes: true, tasks: true, goals: true, reading: true, health: true, trackers: true, nudges: true },
+    },
+    customTrackers: [],
+    trackerLogs: [],
     courses: [],
     assignments: [],
     projects: [],
@@ -36,12 +51,37 @@ export function sampleState() {
   const day = (offset) => addDays(today, offset);
 
   state.meta.sample = true;
+  state.meta.onboarded = true;
   state.flags.showSampleBanner = true;
   state.profile = {
     name: 'Arjun',
     term: 'Semester 5',
     school: 'SRM Institute of Science and Technology',
   };
+  // The demo keeps the 10-point scale its CGPA goal refers to.
+  state.settings.gradingScale = {
+    preset: 'cgpa10',
+    max: 10,
+    entries: [
+      { min: 90, letter: 'O', points: 10 },
+      { min: 80, letter: 'A+', points: 9 },
+      { min: 70, letter: 'A', points: 8 },
+      { min: 60, letter: 'B+', points: 7 },
+      { min: 50, letter: 'B', points: 6 },
+      { min: 45, letter: 'C', points: 5 },
+      { min: 40, letter: 'P', points: 4 },
+      { min: 0, letter: 'F', points: 0 },
+    ],
+  };
+  state.customTrackers = [
+    { id: 'trk_leetcode', name: 'LeetCode problems', unit: 'problems', type: 'number', dailyTarget: 2, enabled: true },
+    { id: 'trk_protein', name: 'Protein', unit: 'g', type: 'number', dailyTarget: 120, enabled: true },
+  ];
+  state.trackerLogs = [
+    { id: 'tlog_1', trackerId: 'trk_leetcode', date: day(-1), value: 3, createdAt: day(-1) },
+    { id: 'tlog_2', trackerId: 'trk_leetcode', date: day(-3), value: 2, createdAt: day(-3) },
+    { id: 'tlog_3', trackerId: 'trk_protein', date: day(-1), value: 110, createdAt: day(-1) },
+  ];
 
   state.courses = [
     {

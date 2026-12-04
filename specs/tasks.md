@@ -9,7 +9,7 @@ requirement is missing here or missing from the code. Status reflects `main`.
   Satisfies: FR-FOUND-01, FR-FOUND-11, NFR-FOUND-03, AC-FOUND-01
 - [x] **T-FOUND-02** Export/import with shape and version validation.
   Satisfies: FR-FOUND-02, AC-FOUND-02, AC-FOUND-03
-- [x] **T-FOUND-03** First-run seeding with labelled sample semester and banner.
+- [x] **T-FOUND-03** Labelled sample semester with banner, loaded on demand (the first-run wizard owns seeding since spec 011).
   Satisfies: FR-FOUND-03
 - [x] **T-FOUND-04** Hash router, active nav state, Today fallback.
   Satisfies: FR-FOUND-04, AC-FOUND-04
@@ -173,7 +173,7 @@ requirement is missing here or missing from the code. Status reflects `main`.
   Satisfies: FR-GRADE-01, FR-GRADE-02, AC-GRADE-06
 - [x] **T-GRADE-02** Weighted course grade selector with graded and remaining weight; ungraded items never contribute.
   Satisfies: FR-GRADE-03, AC-GRADE-01, AC-GRADE-02, AC-GRADE-04
-- [x] **T-GRADE-03** One documented percentage → letter → 4.0 points scale constant.
+- [x] **T-GRADE-03** Percentage → letter → points mapping read from `state.settings.gradingScale`, defaulting to the documented 4.0 scale.
   Satisfies: FR-GRADE-06, AC-GRADE-05
 - [x] **T-GRADE-04** Course-card grade facts and a term grades table with covered weight, target grade and an over-100% weight warning.
   Satisfies: FR-GRADE-04, AC-GRADE-03, AC-GRADE-07
@@ -215,6 +215,25 @@ requirement is missing here or missing from the code. Status reflects `main`.
 - [x] **T-LIB-11** Assistant digest of library notes and "Ask AI about this" per item.
   Satisfies: FR-LIB-11, AC-LIB-11
 
+## T-WORK — Workspace & onboarding
+
+- [x] **T-WORK-01** Four-step onboarding wizard opened on first run, with a skip path and no sample write.
+  Satisfies: FR-WORK-01, AC-WORK-01, NFR-WORK-01
+- [x] **T-WORK-02** Profile step: name, school, term, daily sleep and study targets, plus a one-click demo workspace.
+  Satisfies: FR-WORK-02, AC-WORK-03
+- [x] **T-WORK-03** Grading-scale presets (4.0, 10.0, percentage) with editable cutoffs and points, validated in the reducer.
+  Satisfies: FR-WORK-03, AC-WORK-04, AC-WORK-05, AC-WORK-06, AC-WORK-12, NFR-WORK-02
+- [x] **T-WORK-04** Course step: quick-add rows with code, title, credits and colour, saved in one action.
+  Satisfies: FR-WORK-04, FR-WORK-06, AC-WORK-02
+- [x] **T-WORK-05** Tracker step: built-in module toggles and up to two custom trackers.
+  Satisfies: FR-WORK-05, FR-WORK-09, FR-WORK-10
+- [x] **T-WORK-06** Grading scale and course archive wired through every GPA, card, picker and assistant context.
+  Satisfies: FR-WORK-07, FR-WORK-08, AC-WORK-07, AC-WORK-08, NFR-WORK-04
+- [x] **T-WORK-07** Settings workspace card: widget toggles, tracker CRUD, re-run setup, and export/import of the whole workspace.
+  Satisfies: FR-WORK-10, FR-WORK-13, AC-WORK-09, AC-WORK-11, NFR-WORK-03
+- [x] **T-WORK-08** Custom tracker logging from Today and the assistant, with digest and action reference for the model bridge.
+  Satisfies: FR-WORK-11, FR-WORK-12, AC-WORK-10
+
 ## Open follow-ups (not built, intentionally)
 
 These are recorded so they are not mistaken for defects:
@@ -222,5 +241,5 @@ These are recorded so they are not mistaken for defects:
 - Bounded multi-turn clarification in the assistant (Spec 006, FR-ASST-14).
 - Multi-device sync and conflict handling (Spec 001 open question).
 - Calendar (`.ics`) import and reminder notifications — out of scope for v1.
-- Grade prediction and what-if maths, and editable or per-course grading scales — see
-  spec 009 non-goals.
+- Grade prediction and what-if maths, and per-course grading scales — see spec 009
+  non-goals. A workspace-wide scale is built (spec 011).

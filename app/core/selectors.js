@@ -2,7 +2,8 @@
 // FR-READ-06, FR-READ-07, FR-HLTH-02, FR-HLTH-03, FR-HLTH-05, FR-REV-02,
 // FR-REV-03, FR-REV-05, NFR-REV-01, NFR-read-01,
 // FR-GRADE-03, FR-GRADE-04, FR-GRADE-05, FR-GRADE-06, FR-GRADE-07,
-// FR-GRADE-08, FR-GRADE-09, NFR-GRADE-01, NFR-GRADE-02
+// FR-GRADE-08, FR-GRADE-09, NFR-GRADE-01, NFR-GRADE-02,
+// FR-WORK-07, FR-WORK-08, FR-WORK-10, FR-WORK-11, NFR-WORK-04
 // Every number in the UI comes from here. No view computes its own totals.
 
 import {
@@ -460,25 +461,100 @@ export function nutritionTotalsForDate(state, date) {
 
 /* -------------------------------------------------------------------- grades */
 
-// FR-GRADE-06: one documented scale, held here as a constant. It is never stored
-// with the student's data and it never guesses a grade that has not been marked.
-export const GRADE_SCALE = [
-  { min: 90, letter: 'A+', points: 4.0 },
-  { min: 85, letter: 'A', points: 4.0 },
-  { min: 80, letter: 'A-', points: 3.7 },
-  { min: 75, letter: 'B+', points: 3.3 },
-  { min: 70, letter: 'B', points: 3.0 },
-  { min: 65, letter: 'B-', points: 2.7 },
-  { min: 60, letter: 'C+', points: 2.3 },
-  { min: 55, letter: 'C', points: 2.0 },
-  { min: 50, letter: 'D', points: 1.0 },
-  { min: 0, letter: 'F', points: 0.0 },
-];
+// FR-GRADE-06 / FR-WORK-03: the workspace's grading scale, held as data. The 4.0
+// table is the documented default; the student may keep a 10.0 CGPA or a percentage
+// scale instead, with their own cutoffs. Nothing here ever guesses a grade.
+export const GRADING_PRESETS = {
+  gpa4: {
+    id: 'gpa4',
+    label: '4.0 GPA',
+    max: 4,
+    entries: [
+      { min: 90, letter: 'A+', points: 4.0 },
+      { min: 85, letter: 'A', points: 4.0 },
+      { min: 80, letter: 'A-', points: 3.7 },
+      { min: 75, letter: 'B+', points: 3.3 },
+      { min: 70, letter: 'B', points: 3.0 },
+      { min: 65, letter: 'B-', points: 2.7 },
+      { min: 60, letter: 'C+', points: 2.3 },
+      { min: 55, letter: 'C', points: 2.0 },
+      { min: 50, letter: 'D', points: 1.0 },
+      { min: 0, letter: 'F', points: 0.0 },
+    ],
+  },
+  cgpa10: {
+    id: 'cgpa10',
+    label: '10.0 CGPA',
+    max: 10,
+    entries: [
+      { min: 90, letter: 'O', points: 10.0 },
+      { min: 80, letter: 'A+', points: 9.0 },
+      { min: 70, letter: 'A', points: 8.0 },
+      { min: 60, letter: 'B+', points: 7.0 },
+      { min: 50, letter: 'B', points: 6.0 },
+      { min: 45, letter: 'C', points: 5.0 },
+      { min: 40, letter: 'P', points: 4.0 },
+      { min: 0, letter: 'F', points: 0.0 },
+    ],
+  },
+  percent: {
+    id: 'percent',
+    label: 'Percentage',
+    max: 100,
+    entries: [
+      { min: 90, letter: 'A+', points: 0 },
+      { min: 80, letter: 'A', points: 0 },
+      { min: 70, letter: 'B', points: 0 },
+      { min: 60, letter: 'C', points: 0 },
+      { min: 50, letter: 'D', points: 0 },
+      { min: 0, letter: 'F', points: 0 },
+    ],
+  },
+};
 
-export function gradeFromPercent(percent) {
+// Kept for callers that only need the default table.
+export const GRADE_SCALE = GRADING_PRESETS.gpa4.entries;
+
+export function defaultGradingScale() {
+  return {
+    preset: 'gpa4',
+    max: GRADING_PRESETS.gpa4.max,
+    entries: GRADING_PRESETS.gpa4.entries.map((row) => ({ ...row })),
+  };
+}
+
+/** The saved scale, always safe to render: a malformed one falls back to 4.0. */
+export function resolveGradingScale(state) {
+  const raw = state?.settings?.gradingScale;
+  const preset = GRADING_PRESETS[raw?.preset] ? raw.preset : 'gpa4';
+  const entries = Array.isArray(raw?.entries)
+    ? raw.entries
+        .filter((row) => row && Number.isFinite(Number(row.min)) && typeof row.letter === 'string')
+        .map((row) => ({
+          min: clamp(Number(row.min), 0, 100),
+          letter: String(row.letter).slice(0, 4),
+          points: clamp(Number(row.points) || 0, 0, 100),
+        }))
+        .sort((a, b) => b.min - a.min)
+    : [];
+  if (!entries.length) return { ...defaultGradingScale(), preset };
+  return { preset, max: GRADING_PRESETS[preset].max, entries };
+}
+
+/** Percentage scales aggregate as a percentage, not as a point average. */
+export function scaleIsPercent(scale) {
+  return (scale?.preset || 'gpa4') === 'percent';
+}
+
+export function gradeFromPercent(percent, scale = null) {
   if (percent === null || percent === undefined || !Number.isFinite(Number(percent))) return null;
   const value = clamp(Number(percent), 0, 100);
-  return GRADE_SCALE.find((entry) => value >= entry.min) || GRADE_SCALE[GRADE_SCALE.length - 1];
+  const resolved = scale || defaultGradingScale();
+  const entries = resolved.entries || GRADE_SCALE;
+  const entry = entries.find((row) => value >= row.min) || entries[entries.length - 1];
+  if (!entry) return null;
+  const points = scaleIsPercent(resolved) ? Math.round(value * 10) / 10 : entry.points;
+  return { ...entry, points };
 }
 
 /** The maximum marks for a coursework item, or 0 when none was set. */
@@ -542,7 +618,8 @@ export function courseGrade(state, courseId) {
   }
 
   const percent = gradedWeight > 0 ? Math.round((weightedPercent / gradedWeight) * 10) / 10 : null;
-  const scale = gradeFromPercent(percent);
+  // FR-WORK-07: the letter and points come from the student's saved scale.
+  const scale = gradeFromPercent(percent, resolveGradingScale(state));
 
   return {
     percent,
@@ -630,4 +707,71 @@ export function cumulativeGpa(state, rows = null) {
     gpa.counted.map((row) => String(row.course.term || '').trim() || NO_TERM_LABEL),
   );
   return { ...gpa, terms: terms.size };
+}
+
+/* ------------------------------------------------------------ custom trackers */
+
+// FR-WORK-08: archived courses keep their grades but leave the timetable and pickers.
+export function activeCourses(state) {
+  return (state.courses || []).filter((course) => !course.archived);
+}
+
+export function archivedCourses(state) {
+  return (state.courses || []).filter((course) => course.archived);
+}
+
+export function enabledTrackers(state) {
+  return (state.customTrackers || []).filter((tracker) => tracker.enabled !== false);
+}
+
+export function trackerById(state, id) {
+  return (state.customTrackers || []).find((tracker) => tracker.id === id) || null;
+}
+
+function trackedValue(state, trackerId, date) {
+  let total = 0;
+  for (const log of state.trackerLogs || []) {
+    if (log.trackerId !== trackerId || log.date !== date) continue;
+    total += Number(log.value) || 0;
+  }
+  return total;
+}
+
+/** FR-WORK-11: one day's total for a tracker, summed from stored logs only. */
+export function trackerDay(state, trackerId, date = todayISO()) {
+  return trackedValue(state, trackerId, date);
+}
+
+/** The seven-day total, Monday to Sunday, for one tracker. */
+export function trackerWeek(state, trackerId, weekStart = startOfWeek()) {
+  const start = startOfWeek(weekStart);
+  const end = addDays(start, 6);
+  let total = 0;
+  for (const log of state.trackerLogs || []) {
+    if (log.trackerId !== trackerId) continue;
+    if (!inRange(log.date, start, end)) continue;
+    total += Number(log.value) || 0;
+  }
+  return total;
+}
+
+/** Today's row for every enabled tracker, ready for the dashboard (FR-WORK-10). */
+export function trackerRows(state, today = todayISO()) {
+  return enabledTrackers(state).map((tracker) => {
+    const todayValue = trackerDay(state, tracker.id, today);
+    const weekValue = trackerWeek(state, tracker.id, startOfWeek(today));
+    const target = Number(tracker.dailyTarget) || 0;
+    return {
+      tracker,
+      todayValue,
+      weekValue,
+      target,
+      met: tracker.type === 'boolean' ? todayValue > 0 : target > 0 && todayValue >= target,
+      progress: tracker.type === 'boolean'
+        ? (todayValue > 0 ? 100 : 0)
+        : target > 0
+          ? pct(todayValue, target)
+          : 0,
+    };
+  });
 }

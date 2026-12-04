@@ -10,6 +10,7 @@ import { store } from './core/store.js';
 import { assignmentBuckets, openAssignments, streakDays } from './core/selectors.js';
 import { openForm, confirmDialog, closeDialog, readFile } from './components/dialog.js';
 import { createAssistant } from './components/assistant.js';
+import { maybeShowOnboarding, openOnboarding } from './components/onboarding.js';
 import { button } from './components/ui.js';
 import { submit } from './views/shared.js';
 import * as today from './views/today.js';
@@ -66,6 +67,10 @@ const ctx = {
   },
   openAssistant() {
     assistant?.open();
+  },
+  // FR-WORK-06: Settings can reopen the wizard without deleting anything.
+  openOnboarding() {
+    openOnboarding(ctx);
   },
   sendAssistant(text) {
     if (assistant && typeof assistant.send === 'function') assistant.send(String(text || '').trim());
@@ -141,10 +146,14 @@ if (!location.hash) history.replaceState(null, '', '#/today');
 
 render();
 
+// FR-WORK-01: no saved profile means the wizard, never a silent sample semester.
+maybeShowOnboarding(store.state, ctx);
+
 window.addEventListener('hashchange', render);
 store.subscribe(() => {
   applyAppearance(store.state.settings);
   render();
+  if (!document.getElementById('onboarding')) maybeShowOnboarding(store.state, ctx);
 });
 
 document.addEventListener('click', (event) => {

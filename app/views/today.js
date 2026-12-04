@@ -31,8 +31,10 @@ import {
   taskDueSoon,
   tasksWithSlotToday,
   todaysClasses,
+  trackerRows,
   weeklyStats,
 } from '../core/selectors.js';
+import { openForm } from '../components/dialog.js';
 import { advice, brief, nudges } from '../assistant/insights.js';
 import {
   bar,
@@ -47,6 +49,7 @@ import {
 } from '../components/ui.js';
 import { openReadingForm } from './books.js';
 import { openHealthForm } from './health.js';
+import { submit } from './shared.js';
 
 export function render(state) {
   const today = todayISO();
@@ -70,6 +73,7 @@ export function render(state) {
     .slice(0, 3);
   const showBanner = Boolean(state.meta.sample && state.flags?.showSampleBanner);
   const name = firstName(state.profile.name);
+  const trackers = trackerRows(state, today);
 
   return html`
     ${pageHead({
@@ -135,9 +139,48 @@ export function render(state) {
       </div>
     </div>
 
+    ${trackers.length
+      ? html`<section class="card" data-module="trackers">
+          ${cardHead('Trackers', {
+            sub: 'Habits you set up yourself — today against your daily target',
+            actionsHtml: '<button class="link-btn" data-act="go" data-value="#/settings">Manage</button>',
+          })}
+          <div class="card-body">
+            <div class="tracker-grid">
+              ${trackers.map(
+                (row) => html`<div class="tracker-card ${row.met ? 'is-met' : ''}">
+                  <div class="tracker-card-head">
+                    <strong>${row.tracker.name}</strong>
+                    <span class="micro">
+                      ${row.tracker.type === 'boolean'
+                        ? row.todayValue > 0
+                          ? 'done today'
+                          : 'not yet today'
+                        : `${row.todayValue} / ${row.target || '—'} ${row.tracker.unit}`}
+                    </span>
+                  </div>
+                  ${row.tracker.type === 'boolean'
+                    ? dots(row.todayValue > 0 ? 1 : 0, 1, row.met ? 'teal' : 'muted')
+                    : bar(row.progress, 100, row.met ? 'teal' : 'accent', { small: true })}
+                  <div class="tracker-card-foot">
+                    <span class="micro">${row.weekValue} ${row.tracker.unit} this week</span>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-quiet"
+                      data-act="log-tracker"
+                      data-id="${row.tracker.id}"
+                    >${row.tracker.type === 'boolean' ? 'Mark done' : 'Log'}</button>
+                  </div>
+                </div>`,
+              )}
+            </div>
+          </div>
+        </section>`
+      : ''}
+
     <div class="section split">
       <div>
-        <section class="card">
+        <section class="card" data-module="dueSoon">
           ${cardHead('Due soon', {
             sub: 'Next seven days, earliest first',
             actionsHtml: `<button class="link-btn" data-act="go" data-value="#/classes">All coursework</button>`,
@@ -169,7 +212,7 @@ export function render(state) {
               })}
         </section>
 
-        <section class="card">
+        <section class="card" data-module="tasks">
           ${cardHead('Tasks', {
             sub: 'Deadline tasks in the next seven days and slots scheduled today',
           })}
@@ -186,7 +229,7 @@ export function render(state) {
               })}
         </section>
 
-        <section class="card">
+        <section class="card" data-module="classes">
           ${cardHead("Today's classes", {
             sub: classes.length ? `${classes.length} on the timetable` : 'A free day',
           })}
@@ -207,7 +250,7 @@ export function render(state) {
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-module="goals">
           ${cardHead('Goals in focus', {
             sub: 'Nearest deadlines first',
             actionsHtml: `<button class="link-btn" data-act="go" data-value="#/goals">All goals</button>`,
@@ -237,7 +280,7 @@ export function render(state) {
       </div>
 
       <div>
-        <section class="card">
+        <section class="card" data-module="reading">
           ${cardHead('Now reading', { sub: book ? book.author || 'In progress' : 'Shelf is empty' })}
           <div class="card-body">
             ${book
@@ -259,7 +302,7 @@ export function render(state) {
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-module="health">
           ${cardHead('Health this week', {
             sub: `${health.sessionCount} of ${health.sessionTarget} sessions`,
             actionsHtml: '<button class="link-btn" data-act="go" data-value="#/health">Open</button>',
@@ -280,7 +323,7 @@ export function render(state) {
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-module="nudges">
           ${cardHead('AI advisor', { sub: 'Advice from your data, not a guess' })}
           <div class="card-body">
             <div class="nudges">
@@ -294,7 +337,7 @@ export function render(state) {
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" data-module="nudges">
           ${cardHead('Small nudges', { sub: 'Computed from your week' })}
           <div class="card-body">
             <div class="nudges">
@@ -341,6 +384,12 @@ function escapeAttr(value) {
 }
 
 export function mount(root, state, ctx) {
+  // FR-WORK-09: a module switched off in Settings is not rendered on Today.
+  const widgets = state.settings?.widgets || {};
+  for (const node of root.querySelectorAll('[data-module]')) {
+    if (widgets[node.dataset.module] === false) node.remove();
+  }
+
   root.addEventListener('click', (event) => {
     const button = event.target.closest('[data-act]');
     if (!button) return;
@@ -350,6 +399,33 @@ export function mount(root, state, ctx) {
       const result = ctx.dispatch({ type: 'assignment.complete', id: button.dataset.id });
       if (result.ok) ctx.toast(result.summary);
       else ctx.toast(result.error, 'error');
+      return;
+    }
+    if (act === 'log-tracker') {
+      const tracker = (state.customTrackers || []).find((item) => item.id === button.dataset.id);
+      if (!tracker) return;
+      if (tracker.type === 'boolean') {
+        const result = ctx.dispatch({ type: 'tracker.log', trackerId: tracker.id, value: 1 });
+        if (result.ok) ctx.toast(result.summary);
+        else ctx.toast(result.error, 'error');
+        return;
+      }
+      // FR-WORK-10: a number tracker logs through the same validated action as chat.
+      openForm({
+        title: `Log ${tracker.name}`,
+        description: `How many ${tracker.unit} today?`,
+        submitLabel: 'Log',
+        values: { value: '' },
+        fields: [
+          { name: 'value', label: `${tracker.name} (${tracker.unit})`, type: 'number', min: 0, step: 0.1, required: true, autofocus: true },
+        ],
+        onSubmit: (values) =>
+          submit(ctx, {
+            type: 'tracker.log',
+            trackerId: tracker.id,
+            value: values.value,
+          }),
+      });
       return;
     }
     if (act === 'quick-add') return ctx.openQuickAdd();

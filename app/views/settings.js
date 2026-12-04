@@ -1,8 +1,10 @@
 // Implements: FR-FOUND-02, FR-FOUND-11, FR-ASST-09, FR-ASST-10, NFR-ASST-02,
-// FR-FOUND-03, AC-FOUND-02, AC-FOUND-03
+// FR-FOUND-03, AC-FOUND-02, AC-FOUND-03, FR-WORK-06, FR-WORK-09, FR-WORK-10,
+// FR-WORK-13, AC-WORK-11, NFR-WORK-03
 // Setup: who you are, what a good week looks like, and the data you own.
 
 import { html, raw } from '../core/dom.js';
+import { icon } from '../core/icons.js';
 import { fmtDate, fmtMinutes, plural, startOfWeek, todayISO } from '../core/format.js';
 import { bridgeStatus } from '../assistant/llm.js';
 import { openForm } from '../components/dialog.js';
@@ -13,6 +15,18 @@ import {
   pill,
 } from '../components/ui.js';
 import { submit } from './shared.js';
+
+// FR-WORK-09: the dashboard modules a student may show or hide.
+const WIDGET_LABELS = [
+  ['dueSoon', 'Due soon'],
+  ['classes', "Today's classes"],
+  ['tasks', 'Tasks'],
+  ['goals', 'Goals in focus'],
+  ['reading', 'Now reading'],
+  ['health', 'Health this week'],
+  ['trackers', 'Custom trackers'],
+  ['nudges', 'Advice and nudges'],
+];
 
 export function render(state, ctx) {
   const status = ctx.ui.bridgeStatus;
@@ -159,6 +173,67 @@ export function render(state, ctx) {
       </section>
 
       <section class="card">
+        ${cardHead('Workspace', {
+          sub: 'Which modules show on Today, and the habits you track yourself',
+          actionsHtml: '<button class="link-btn" data-act="rerun-setup">Re-run setup</button>',
+        })}
+        <div class="card-body">
+          <div class="setting-title">Dashboard modules</div>
+          <div class="widget-toggles">
+            ${WIDGET_LABELS.map(([key, label]) => {
+              const on = (state.settings?.widgets || {})[key] !== false;
+              return html`<button
+                type="button"
+                class="widget-toggle"
+                data-act="toggle-widget"
+                data-key="${key}"
+                aria-pressed="${on ? 'true' : 'false'}"
+              >
+                <span>${label}</span>
+                <span class="switch" aria-hidden="true"></span>
+              </button>`;
+            })}
+          </div>
+
+          <div class="section-label" style="margin-top:18px">
+            <span>Custom trackers</span>
+            <span>${(state.customTrackers || []).length} configured</span>
+          </div>
+          ${(state.customTrackers || []).length
+            ? html`<div class="tracker-list">
+                ${(state.customTrackers || []).map(
+                  (tracker) => html`<div class="tracker-row">
+                    <div class="tracker-main">
+                      <strong>${tracker.name}</strong>
+                      <span class="muted">
+                        ${tracker.type === 'boolean'
+                          ? 'done / not done'
+                          : `${tracker.unit} · target ${tracker.dailyTarget} a day`}
+                      </span>
+                    </div>
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class="switch"
+                        data-act="toggle-tracker"
+                        data-id="${tracker.id}"
+                        aria-pressed="${tracker.enabled !== false ? 'true' : 'false'}"
+                        aria-label="Show ${tracker.name} on the dashboard"
+                      ></button>
+                      <button class="icon-btn" data-act="edit-tracker" data-id="${tracker.id}" aria-label="Edit ${tracker.name}">${raw(icon('edit', { size: 14 }))}</button>
+                      <button class="icon-btn is-danger" data-act="delete-tracker" data-id="${tracker.id}" aria-label="Delete ${tracker.name}">${raw(icon('trash', { size: 14 }))}</button>
+                    </div>
+                  </div>`,
+                )}
+              </div>`
+            : html`<p class="panel-note">No custom trackers yet. Add one for a habit the built-in modules do not cover — LeetCode problems, protein grams, pages written.</p>`}
+          <div style="margin-top:10px">
+            ${button('Add a tracker', 'data-act="add-tracker"', { variant: 'quiet', iconName: 'plus', size: 'sm' })}
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
         ${cardHead('Your data', {
           sub: `${sizeKb} KB · ${fmtDate(state.meta?.updatedAt ? String(state.meta.updatedAt).slice(0, 10) : todayISO(), { weekday: false })} last changed`,
         })}
@@ -268,6 +343,42 @@ function openTargetsForm(ctx) {
   });
 }
 
+function openTrackerForm(ctx, tracker = null) {
+  // FR-WORK-10: create, rename, retarget and toggle all live here.
+  openForm({
+    title: tracker ? `Edit ${tracker.name}` : 'Add a tracker',
+    description: 'A tracker is a number you log, or a simple done / not done.',
+    submitLabel: tracker ? 'Save tracker' : 'Add tracker',
+    values: tracker || { type: 'number', unit: '', dailyTarget: 1 },
+    fields: [
+      { name: 'name', label: 'Name', placeholder: 'LeetCode problems', required: true, half: true },
+      { name: 'unit', label: 'Unit', placeholder: 'problems, g, pages', half: true },
+      {
+        name: 'type',
+        label: 'Type',
+        type: 'select',
+        half: true,
+        options: [
+          { value: 'number', label: 'Number' },
+          { value: 'boolean', label: 'Done / not done' },
+        ],
+      },
+      { name: 'dailyTarget', label: 'Daily target', type: 'number', min: 0, max: 100000, step: 0.1, half: true },
+    ],
+    onSubmit: (values) => {
+      const action = {
+        type: tracker ? 'tracker.update' : 'tracker.create',
+        name: values.name,
+        unit: values.unit,
+        type: values.type,
+        dailyTarget: values.dailyTarget,
+      };
+      if (tracker) action.id = tracker.id;
+      return submit(ctx, action);
+    },
+  });
+}
+
 /* ------------------------------------------------------------------ mount */
 
 export function mount(root, state, ctx) {
@@ -325,6 +436,54 @@ export function mount(root, state, ctx) {
             : 'Not configured on this server. The local engine answers every message.';
         }
         ctx.toast(status.available ? 'Bridge is reachable' : 'No bridge on this server', status.available ? 'ok' : 'error');
+        return;
+      }
+      case 'toggle-widget': {
+        const key = target.dataset.key;
+        const widgets = { ...(ctx.state.settings?.widgets || {}) };
+        widgets[key] = widgets[key] === false;
+        const result = ctx.dispatch({ type: 'settings.update', widgets });
+        if (result.ok) ctx.toast(widgets[key] ? 'Module shown on Today' : 'Module hidden from Today');
+        return;
+      }
+      case 'toggle-tracker': {
+        const tracker = (ctx.state.customTrackers || []).find((item) => item.id === target.dataset.id);
+        if (!tracker) return;
+        const result = ctx.dispatch({ type: 'tracker.update', id: tracker.id, enabled: tracker.enabled === false });
+        if (result.ok) ctx.toast(result.summary);
+        return;
+      }
+      case 'add-tracker':
+        return openTrackerForm(ctx);
+      case 'edit-tracker': {
+        const tracker = (ctx.state.customTrackers || []).find((item) => item.id === target.dataset.id);
+        if (tracker) openTrackerForm(ctx, tracker);
+        return;
+      }
+      case 'delete-tracker': {
+        const tracker = (ctx.state.customTrackers || []).find((item) => item.id === target.dataset.id);
+        if (!tracker) return;
+        const ok = await ctx.confirm({
+          title: `Delete ${tracker.name}?`,
+          body: 'Its logged entries are removed too. This cannot be undone.',
+          confirmLabel: 'Delete tracker',
+        });
+        if (ok) {
+          const result = ctx.dispatch({ type: 'tracker.delete', id: tracker.id });
+          if (result.ok) ctx.toast(result.summary);
+          else ctx.toast(result.error, 'error');
+        }
+        return;
+      }
+      case 'rerun-setup': {
+        const ok = await ctx.confirm({
+          title: 'Re-run setup?',
+          body: 'The wizard opens again for your profile, grading scale, classes and trackers. Nothing already stored is deleted.',
+          confirmLabel: 'Open setup',
+        });
+        if (!ok) return;
+        ctx.dispatch({ type: 'workspace.rerunSetup' });
+        ctx.openOnboarding();
         return;
       }
       case 'export-data':

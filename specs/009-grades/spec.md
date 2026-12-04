@@ -28,7 +28,7 @@ placement, is invisible.
 | FR-GRADE-03 | Compute a course's current grade as the weight-weighted mean of its graded items' percentages, Σ(percent × weight) / Σ(weight). Ungraded items never contribute. |
 | FR-GRADE-04 | Show, per course, the current percentage, its letter and 4.0 points, the graded weight covered against the weight planned, and the stored target grade. |
 | FR-GRADE-05 | Compute a GPA projection for a set of courses as the credit-weighted mean of counted courses' grade points, where a counted course has at least one recorded grade; name the classes and credits left out. |
-| FR-GRADE-06 | Map percentages to letters and 4.0 points with one documented scale held as a constant, never as user data or a guess. |
+| FR-GRADE-06 | Map percentages to letters and grade points with one documented scale per workspace, held in `state.settings.gradingScale` (4.0 GPA, 10.0 CGPA or percentage, each with editable cutoffs); the default is the documented 4.0 scale, never a guess. |
 | FR-GRADE-07 | A score recorded on an item with no weight is never hidden: the coursework row shows it marked "not counted", the grades table names it as scored without a weight, and the record-a-grade dialog says it is left out until a weight is set. |
 | FR-GRADE-08 | Group the grades table by each course's stored term, showing every term's classes, credits and GPA separately. A course with no term is grouped under "No term set" and is never merged into a named term. |
 | FR-GRADE-09 | Show a cumulative GPA across every stored term as the credit-weighted mean of all counted courses, stating how many terms and classes it draws on. |
@@ -59,12 +59,12 @@ placement, is invisible.
 - Transcript or LMS import.
 - Per-term GPA snapshots: every figure is recomputed from live coursework, so deleting an
   old class changes the cumulative GPA instead of leaving a frozen record behind.
-- Per-course or curved grading scales; one app-wide constant keeps every number reproducible.
+- Per-course or curved grading scales; one workspace scale keeps every number reproducible.
 - Replacing an assignment's status with its score: completing and grading stay independent.
 
 ## Open questions
 
-- Should the scale be editable in Settings? Not in v1. A per-course scale is the first
-  follow-up if students ask for it, because it would change how every stored grade reads.
+- Should the scale be per course? Not in v1: one workspace scale (spec 011) covers the
+  common 4.0, 10.0 and percentage systems without a second dimension to reason about.
 - Should a finished term's classes be locked once its GPA is known? Not in v1; the
   cumulative figure would then need its own stored history, which the non-goals exclude.

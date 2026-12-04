@@ -9,6 +9,7 @@ import { html, raw } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { openForm } from '../components/dialog.js';
 import { fmtDate } from '../core/format.js';
+import { activeCourses } from '../core/selectors.js';
 import { button, emptyState, iconButton, pageHead, pill } from '../components/ui.js';
 import { callStudyExtract, ensurePdfWorker, prepareFile } from '../core/libraryExtract.js';
 import * as libraryStore from '../core/libraryStore.js';
@@ -73,7 +74,8 @@ export function render(state, ctx) {
     );
   }
 
-  const courses = state.courses || [];
+  // FR-WORK-08: archived classes leave every course picker.
+  const courses = activeCourses(state);
   const selectOptions = [{ value: 'all', label: 'All courses' }].concat(
     courses.map((course) => ({ value: course.id, label: `${course.code} · ${course.title}` })),
   );
@@ -242,7 +244,7 @@ function openUploadForm(ctx, prepared) {
         label: 'Course',
         type: 'select',
         options: [{ value: '', label: 'No course' }].concat(
-          (ctx.state.courses || []).map((course) => ({ value: course.id, label: `${course.code} · ${course.title}` })),
+          activeCourses(ctx.state).map((course) => ({ value: course.id, label: `${course.code} · ${course.title}` })),
         ),
       },
       { name: 'tags', label: 'Tags', placeholder: 'notes, algorithms' },

@@ -16,6 +16,7 @@
 import { addDays, clamp, isISODate, todayISO, uid } from './format.js';
 import { blankState, sampleState } from '../data/sample.js';
 import { knownFoods, lookupFood } from '../data/nutrition.js';
+import { GRADING_PRESETS, defaultGradingScale } from './selectors.js';
 
 export const ASSIGNMENT_KINDS = ['homework', 'essay', 'exam', 'quiz', 'project', 'reading'];
 export const HEALTH_KINDS = ['workout', 'sport', 'meal', 'sleep', 'weigh-in'];
@@ -27,6 +28,9 @@ export const TASK_DOMAINS = ['classes', 'projects', 'goals', 'books', 'health'];
 export const TASK_STATUSES = ['pending', 'done'];
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const PALETTE = ['teal', 'indigo', 'amber', 'rose', 'sky', 'violet', 'olive'];
+// FR-WORK-09: the dashboard modules a student may show or hide.
+export const WIDGET_KEYS = ['dueSoon', 'classes', 'tasks', 'goals', 'reading', 'health', 'trackers', 'nudges'];
+export const TRACKER_TYPES = ['number', 'boolean'];
 
 const HEALTH_TITLES = {
   workout: 'Workout',
@@ -86,6 +90,81 @@ function scoreOr(value) {
   if (value === '' || value === null || value === undefined) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+// FR-WORK-03 / NFR-WORK-02: a saved scale is at most 30 rows, each cutoff 0–100 and
+// each grade point 0–100, sorted by cutoff descending. A malformed scale is refused
+// rather than silently flattened to the default.
+function gradingScaleOr(value, fallback) {
+  if (!value || typeof value !== 'object') return fallback || defaultGradingScale();
+  const preset = GRADING_PRESETS[value.preset] ? value.preset : 'gpa4';
+  if (!Array.isArray(value.entries) || !value.entries.length) {
+    return fallback || defaultGradingScale();
+  }
+  const entries = [];
+  for (const row of value.entries.slice(0, 30)) {
+    if (!row || typeof row !== 'object') continue;
+    const min = Number(row.min);
+    if (!Number.isFinite(min)) continue;
+    const letter = text(row.letter, 4) || '?';
+    const points = Number(row.points);
+    entries.push({
+      min: clamp(Math.round(min * 10) / 10, 0, 100),
+      letter,
+      points: clamp(Number.isFinite(points) ? Math.round(points * 100) / 100 : 0, 0, 100),
+    });
+  }
+  if (!entries.length) return fallback || defaultGradingScale();
+  entries.sort((a, b) => b.min - a.min);
+  return { preset, max: GRADING_PRESETS[preset].max, entries };
+}
+
+function widgetsOr(value, current) {
+  if (!value || typeof value !== 'object') return current || {};
+  const next = { ...(current || {}) };
+  for (const key of WIDGET_KEYS) {
+    if (key in value) next[key] = Boolean(value[key]);
+  }
+  return next;
+}
+
+function dailyTargetsOr(value, current) {
+  const base = current || { sleepHours: 8, studyHours: 3 };
+  if (!value || typeof value !== 'object') return base;
+  return {
+    sleepHours:
+      'sleepHours' in value
+        ? Math.round(clamp(number(value.sleepHours, base.sleepHours), 0, 24) * 10) / 10
+        : base.sleepHours,
+    studyHours: 'studyHours' in value
+      ? Math.round(clamp(number(value.studyHours, base.studyHours), 0, 24) * 10) / 10
+      : base.studyHours,
+  };
+}
+
+// FR-WORK-05 / NFR-WORK-03: one shape for wizard trackers and Settings trackers.
+function trackerFrom(action, existing) {
+  const name = text(action.name, 40);
+  if (!name) return { error: 'A tracker needs a name.' };
+  const clash = (existing || []).some(
+    (item) => String(item.name || '').toLowerCase() === name.toLowerCase(),
+  );
+  if (clash) return { error: `You already have a tracker called ${name}.` };
+  const type = oneOf(action.type, TRACKER_TYPES, 'number');
+  const unit = text(action.unit, 12) || (type === 'boolean' ? '✓' : 'count');
+  const target = type === 'boolean'
+    ? 1
+    : Math.round(clamp(number(action.dailyTarget, 0), 0, 100_000) * 100) / 100;
+  return {
+    tracker: {
+      id: uid('trk'),
+      name,
+      unit,
+      type,
+      dailyTarget: target,
+      enabled: action.enabled === false ? false : true,
+    },
+  };
 }
 
 function normaliseDays(value) {
@@ -240,6 +319,9 @@ export function reduce(state, action) {
           ...('theme' in action ? { theme: oneOf(action.theme, ['dark', 'light', 'system'], state.settings.theme || 'light') } : {}),
           ...('accent' in action ? { accent: oneOf(action.accent, ['teal', 'indigo', 'amber', 'rose', 'sky', 'violet'], state.settings.accent || 'teal') } : {}),
           ...('density' in action ? { density: oneOf(action.density, ['compact', 'comfortable', 'spacious'], state.settings.density || 'comfortable') } : {}),
+          ...('dailyTargets' in action ? { dailyTargets: dailyTargetsOr(action.dailyTargets, state.settings.dailyTargets) } : {}),
+          ...('gradingScale' in action ? { gradingScale: gradingScaleOr(action.gradingScale, state.settings.gradingScale) } : {}),
+          ...('widgets' in action ? { widgets: widgetsOr(action.widgets, state.settings.widgets) } : {}),
           weekTargets: {
             ...state.settings.weekTargets,
             ...(action.weekTargets
@@ -280,8 +362,11 @@ export function reduce(state, action) {
           startTime: timeOr(action.startTime),
           endTime: timeOr(action.endTime),
           room: text(action.room, 40),
-          color: PALETTE[(state.courses || []).length % PALETTE.length],
+          color: PALETTE.includes(action.color)
+            ? action.color
+            : PALETTE[(state.courses || []).length % PALETTE.length],
           targetGrade: text(action.targetGrade, 12),
+          archived: false,
         };
         return ok(
           { ...state, courses: [...state.courses, course] },
@@ -304,6 +389,8 @@ export function reduce(state, action) {
         if ('room' in action) patch.room = text(action.room, 40);
         if ('targetGrade' in action) patch.targetGrade = text(action.targetGrade, 12);
         if ('color' in action && PALETTE.includes(action.color)) patch.color = action.color;
+        // FR-WORK-08: archive keeps the course and its grades, but leaves the timetable.
+        if ('archived' in action) patch.archived = Boolean(action.archived);
         return ok({ ...state, courses: replace(state.courses, course.id, patch) }, `Updated ${patch.code}`);
       }
 
@@ -932,6 +1019,153 @@ export function reduce(state, action) {
         return ok(
           { ...state, conversation },
           conversation ? 'Pending clarification stored' : 'Pending clarification cleared',
+        );
+      }
+
+      /* ----------------------------------------------------------- workspace */
+      case 'workspace.setup': {
+        // FR-WORK-01 / FR-WORK-06: one validated write for the whole wizard.
+        const profile = {
+          name: text(action.profile?.name ?? state.profile.name, 60),
+          term: text(action.profile?.term ?? state.profile.term, 40),
+          school: text(action.profile?.school ?? state.profile.school, 80),
+        };
+        const settings = {
+          ...state.settings,
+          dailyTargets: dailyTargetsOr(action.dailyTargets, state.settings.dailyTargets),
+          gradingScale: gradingScaleOr(action.gradingScale, state.settings.gradingScale),
+          widgets: widgetsOr(action.widgets, state.settings.widgets),
+        };
+
+        const courses = [];
+        const seenCodes = new Set((state.courses || []).map((course) => course.code));
+        for (const raw of Array.isArray(action.courses) ? action.courses.slice(0, 12) : []) {
+          const code = text(raw?.code, 16);
+          const title = text(raw?.title, 120);
+          if (!code || !title) continue;
+          const upper = code.toUpperCase();
+          if (seenCodes.has(upper)) continue;
+          seenCodes.add(upper);
+          courses.push({
+            id: uid('crs'),
+            code: upper,
+            title,
+            instructor: '',
+            term: profile.term,
+            credits: wholeNumber(raw.credits, 0, 30, 3),
+            meetingDays: [],
+            startTime: '',
+            endTime: '',
+            room: '',
+            color: PALETTE.includes(raw.color) ? raw.color : PALETTE[courses.length % PALETTE.length],
+            targetGrade: '',
+            archived: false,
+          });
+        }
+
+        const trackers = [];
+        for (const raw of Array.isArray(action.trackers) ? action.trackers.slice(0, 6) : []) {
+          const built = trackerFrom(raw || {}, [...(state.customTrackers || []), ...trackers]);
+          if (built.error) continue;
+          trackers.push(built.tracker);
+        }
+
+        const next = {
+          ...state,
+          profile,
+          settings,
+          courses: [...(state.courses || []), ...courses],
+          customTrackers: [...(state.customTrackers || []), ...trackers],
+          meta: { ...state.meta, onboarded: true },
+        };
+        // A finished wizard is the student's own workspace, not the sample.
+        if (state.meta.sample && !(action.demo === true)) {
+          next.meta = { ...next.meta, sample: false };
+          next.flags = { ...state.flags, showSampleBanner: false };
+        }
+        const added = [
+          courses.length ? `${courses.length} ${courses.length === 1 ? 'class' : 'classes'}` : '',
+          trackers.length ? `${trackers.length} ${trackers.length === 1 ? 'tracker' : 'trackers'}` : '',
+        ].filter(Boolean);
+        return ok(next, added.length ? `Workspace ready · added ${added.join(' and ')}` : 'Workspace ready');
+      }
+
+      case 'workspace.rerunSetup': {
+        // FR-WORK-06: reopen the wizard without touching stored data.
+        return ok({ ...state, meta: { ...state.meta, onboarded: false } }, 'Setup reopened');
+      }
+
+      /* ------------------------------------------------------------ trackers */
+      case 'tracker.create': {
+        const built = trackerFrom(action, state.customTrackers || []);
+        if (built.error) return bad(built.error);
+        return ok(
+          { ...state, customTrackers: [...(state.customTrackers || []), built.tracker] },
+          `Added ${built.tracker.name}`,
+        );
+      }
+
+      case 'tracker.update': {
+        const tracker = find(state.customTrackers || [], action.id);
+        if (!tracker) return bad('That tracker no longer exists.');
+        const patch = { ...tracker };
+        if ('name' in action) {
+          const name = text(action.name, 40);
+          if (!name) return bad('A tracker needs a name.');
+          const clash = (state.customTrackers || []).some(
+            (item) => item.id !== tracker.id && String(item.name).toLowerCase() === name.toLowerCase(),
+          );
+          if (clash) return bad(`You already have a tracker called ${name}.`);
+          patch.name = name;
+        }
+        if ('unit' in action) patch.unit = text(action.unit, 12) || tracker.unit;
+        if ('type' in action) {
+          patch.type = oneOf(action.type, TRACKER_TYPES, tracker.type);
+          if (patch.type === 'boolean') patch.dailyTarget = 1;
+        }
+        if ('dailyTarget' in action && patch.type !== 'boolean') {
+          patch.dailyTarget = Math.round(clamp(number(action.dailyTarget, tracker.dailyTarget), 0, 100_000) * 100) / 100;
+        }
+        if ('enabled' in action) patch.enabled = Boolean(action.enabled);
+        return ok(
+          { ...state, customTrackers: replace(state.customTrackers || [], tracker.id, patch) },
+          `Updated ${patch.name}`,
+        );
+      }
+
+      case 'tracker.delete': {
+        const tracker = find(state.customTrackers || [], action.id);
+        if (!tracker) return bad('That tracker no longer exists.');
+        return ok(
+          {
+            ...state,
+            customTrackers: remove(state.customTrackers || [], tracker.id),
+            trackerLogs: (state.trackerLogs || []).filter((log) => log.trackerId !== tracker.id),
+          },
+          `Removed ${tracker.name}`,
+        );
+      }
+
+      case 'tracker.log': {
+        // FR-WORK-11: unknown or disabled trackers are refused; values never go negative.
+        const tracker = find(state.customTrackers || [], action.trackerId ?? action.id);
+        if (!tracker) return bad('That tracker does not exist.');
+        if (tracker.enabled === false) return bad(`${tracker.name} is turned off.`);
+        let value = number(action.value, NaN);
+        if (!Number.isFinite(value) || value < 0) return bad(`Log a number for ${tracker.name}.`);
+        if (tracker.type === 'boolean') value = 1;
+        value = Math.round(value * 1000) / 1000;
+        const log = {
+          id: uid('tlog'),
+          trackerId: tracker.id,
+          date: dateOr(action.date),
+          value,
+          createdAt: new Date().toISOString(),
+        };
+        const label = tracker.type === 'boolean' ? tracker.name : `${value} ${tracker.unit} · ${tracker.name}`;
+        return ok(
+          { ...state, trackerLogs: [...(state.trackerLogs || []), log] },
+          `Logged ${label}`,
         );
       }
 

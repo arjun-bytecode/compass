@@ -3,7 +3,12 @@
 // swallowed and reported as "unavailable" so the local engine answers instead.
 
 import { startOfWeek, todayISO } from '../core/format.js';
-import { openAssignments, weeklyStats } from '../core/selectors.js';
+import {
+  enabledTrackers,
+  openAssignments,
+  trackerRows,
+  weeklyStats,
+} from '../core/selectors.js';
 
 const TIMEOUT_MS = 20000;
 let cachedStatus = null;
@@ -35,7 +40,19 @@ export function stateDigest(state, today = todayISO()) {
   return {
     today,
     profile: { name: state.profile?.name || '', term: state.profile?.term || '' },
-    courses: (state.courses || []).map(({ id, code, title }) => ({ id, code, title })),
+    courses: (state.courses || []).map(({ id, code, title, archived }) => ({ id, code, title, archived: Boolean(archived) })),
+    // FR-WORK-12: the model may only log to trackers that exist and are switched on.
+    gradingScale: state.settings?.gradingScale?.preset || 'gpa4',
+    trackers: trackerRows(state).map((row) => ({
+      id: row.tracker.id,
+      name: row.tracker.name,
+      unit: row.tracker.unit,
+      type: row.tracker.type,
+      dailyTarget: row.tracker.dailyTarget,
+      today: row.todayValue,
+      week: row.weekValue,
+    })),
+    customTrackerCount: enabledTrackers(state).length,
     openAssignments: openAssignments(state).map(({ id, courseId, title, kind, due, dueTime }) => ({
       id,
       courseId,

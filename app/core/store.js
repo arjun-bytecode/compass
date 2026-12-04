@@ -10,7 +10,7 @@ import { isISODate, todayISO } from './format.js';
 export const STORAGE_KEY = 'compass.state.v1';
 export const STATE_VERSION = 1;
 
-const COLLECTIONS = ['courses', 'assignments', 'projects', 'goals', 'books', 'health', 'logs', 'tasks', 'foodLogs', 'foodCatalog', 'chat', 'library'];
+const COLLECTIONS = ['courses', 'assignments', 'projects', 'goals', 'books', 'health', 'logs', 'tasks', 'foodLogs', 'foodCatalog', 'chat', 'library', 'customTrackers', 'trackerLogs'];
 
 function arrayOf(value) {
   return Array.isArray(value) ? value : [];
@@ -41,6 +41,13 @@ export function normalizeState(raw) {
       ...base.settings,
       ...(raw.settings || {}),
       weekTargets: { ...base.settings.weekTargets, ...(raw.settings?.weekTargets || {}) },
+      // FR-WORK-02/03/09: imported files may predate these keys.
+      dailyTargets: { ...base.settings.dailyTargets, ...(raw.settings?.dailyTargets || {}) },
+      widgets: { ...base.settings.widgets, ...(raw.settings?.widgets || {}) },
+      gradingScale:
+        raw.settings?.gradingScale && typeof raw.settings.gradingScale === 'object'
+          ? raw.settings.gradingScale
+          : base.settings.gradingScale,
     },
     flags: { ...base.flags, ...(raw.flags || {}) },
   };
@@ -71,7 +78,39 @@ export function normalizeState(raw) {
     }));
   }
 
+  if (raw.customTrackers) {
+    next.customTrackers = arrayOf(raw.customTrackers)
+      .filter((item) => item && item.id && typeof item.name === 'string')
+      .map((item) => ({
+        id: item.id,
+        name: item.name.slice(0, 40),
+        unit: typeof item.unit === 'string' ? item.unit.slice(0, 12) : 'count',
+        type: item.type === 'boolean' ? 'boolean' : 'number',
+        dailyTarget: Number(item.dailyTarget) || 0,
+        enabled: item.enabled !== false,
+      }));
+  }
+  if (raw.trackerLogs) {
+    next.trackerLogs = arrayOf(raw.trackerLogs)
+      .filter((log) => log && log.id && log.trackerId && isISODate(log.date))
+      .map((log) => ({
+        id: log.id,
+        trackerId: log.trackerId,
+        date: log.date,
+        value: Number(log.value) || 0,
+        createdAt: typeof log.createdAt === 'string' ? log.createdAt : '',
+      }))
+      .filter((log) => (next.customTrackers || []).some((tracker) => tracker.id === log.trackerId));
+  }
+
   for (const key of COLLECTIONS) next[key] = arrayOf(next[key]);
+
+  // FR-WORK-01: files saved before onboarding existed are already the student's own
+  // workspace, so they never see the wizard again.
+  next.meta = {
+    ...next.meta,
+    onboarded: raw.meta && 'onboarded' in raw.meta ? Boolean(raw.meta.onboarded) : true,
+  };
 
   next.goals = next.goals.map((goal) => ({
     ...goal,
@@ -135,7 +174,9 @@ class Store {
       this.state = loaded.state;
       this.state.meta.updatedAt = this.state.meta.updatedAt || new Date().toISOString();
     } else {
-      this.state = sampleState();
+      // FR-WORK-01: a brand-new workspace starts empty and opens the wizard. The
+      // sample semester is only loaded through its "Load demo workspace" button.
+      this.state = blankState();
       this.persistNow();
     }
 

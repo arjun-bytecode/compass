@@ -10,7 +10,7 @@ index.html            shell + font/stylesheet wiring
 app/main.js           boot, routing, global events, quick-add
 app/core/             state: store, reducer, selectors, formatting, dom helpers
 app/views/            one module per domain, each exports render()
-app/components/       shell chrome, dialogs, assistant panel, shared bits
+app/components/       shell chrome, dialogs, assistant panel, onboarding wizard
 app/assistant/        local intent engine, NLU, insights
 app/data/sample.js   seed data
 app/data/nutrition.js built-in food catalog (deterministic nutrition values)
@@ -20,6 +20,7 @@ app/views/library.js  Library route (vault, tags, study guide tabs)
 api/study-extract.py Vercel function for POST /api/study-extract
 server.py             optional static server + optional model bridge
 tools/check_specs.py  spec ↔ tasks ↔ code traceability check
+app/components/onboarding.js  first-run four-step wizard (spec 011)
 ```
 
 No bundler, no framework, no runtime dependencies. Modules load natively, so the only
@@ -32,9 +33,16 @@ One plain object, one `localStorage` key (`compass.state.v1`):
 ```js
 {
   version: 1,
-  meta: { createdAt, updatedAt, sample: boolean },
+  meta: { createdAt, updatedAt, sample: boolean, onboarded: boolean },
   profile: { name, term, school },
-  settings: { aiEnabled, aiModel, weekTargets: { studyMinutes, sessions } },
+  settings: {
+    aiEnabled, aiModel, weekTargets: { studyMinutes, sessions },
+    dailyTargets: { sleepHours, studyHours },
+    gradingScale: { preset: 'gpa4'|'cgpa10'|'percent', max, entries: [{ min, letter, points }] },
+    widgets: { dueSoon, classes, tasks, goals, reading, health, trackers, nudges }
+  },
+  customTrackers: [{ id, name, unit, type: 'number'|'boolean', dailyTarget, enabled }],
+  trackerLogs: [{ id, trackerId, date, value, createdAt }],
   courses: [{
     id, code, title, instructor, term, credits,
     meetingDays: ['Mon','Wed'], startTime, endTime, room, color, targetGrade
