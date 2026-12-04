@@ -10,7 +10,7 @@ import { icon } from '../core/icons.js';
 import { openForm } from '../components/dialog.js';
 import { fmtDate } from '../core/format.js';
 import { button, emptyState, iconButton, pageHead, pill } from '../components/ui.js';
-import { callStudyExtract, prepareFile } from '../core/libraryExtract.js';
+import { callStudyExtract, ensurePdfWorker, prepareFile } from '../core/libraryExtract.js';
 import * as libraryStore from '../core/libraryStore.js';
 
 const FILE_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'webp'];
@@ -252,6 +252,9 @@ function openUploadForm(ctx, prepared) {
       if (!title) return 'Give the item a title.';
       const courseId = values.courseId || null;
       for (const entry of prepared) {
+        // dispatch() returns {ok, summary, error}, not the new state: find the
+        // item it created by comparing the library before and after.
+        const before = new Set((ctx.state.library || []).map((item) => item.id));
         const result = ctx.dispatch({
           type: 'library.add',
           title,
@@ -264,7 +267,7 @@ function openUploadForm(ctx, prepared) {
           ctx.toast(result.error, 'error');
           return;
         }
-        const item = (result.state.library || []).slice(-1)[0];
+        const item = (ctx.state.library || []).find((candidate) => !before.has(candidate.id));
         if (!item) continue;
         void storeItemAndExtract(ctx, item, entry);
       }
@@ -371,8 +374,17 @@ export function mount(root, state, ctx) {
   });
 
   root.addEventListener('change', (event) => {
-    if (event.target.dataset && event.target.dataset.act === 'library-course') {
-      ctx.setFilter('libraryCourse', event.target.value);
+    const target = event.target;
+    if (target && target.id === 'library-file-input') {
+      // Copy the FileList before clearing the input so the same file can be
+      // chosen again later (FR-LIB-01).
+      const files = Array.from(target.files || []);
+      target.value = '';
+      if (files.length) void collectFiles(files, ctx);
+      return;
+    }
+    if (target.dataset && target.dataset.act === 'library-course') {
+      ctx.setFilter('libraryCourse', target.value);
     }
   });
 
@@ -420,7 +432,7 @@ async function bindPreviews(root, state) {
 }
 
 async function pdfFirstPageUrl(blob) {
-  if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== 'function') return null;
+  if (!ensurePdfWorker() || typeof window.pdfjsLib.getDocument !== 'function') return null;
   try {
     const data = await blob.arrayBuffer();
     const loadingTask = window.pdfjsLib.getDocument({ data });

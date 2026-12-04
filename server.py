@@ -33,6 +33,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MAX_BODY = 1024 * 1024
+# Study-extract carries rendered PDF pages as base64 data URLs, so its limit is
+# the Vercel function body limit rather than the chat bridge's 1 MiB.
+MAX_EXTRACT_BODY = 4_500_000
+MAX_EXTRACT_IMAGES = 4
 DEFAULT_BASE = "https://freebuff.com/api/v1/paid"
 DEFAULT_MODEL = "gpt-4o-mini"
 
@@ -69,7 +73,83 @@ with one clarifying question. If a course does not match the digest, use courseI
 and say the item was filed under Unfiled. Dates are YYYY-MM-DD; never use relative
 words inside action fields.""".strip()
 
+EXTRACT_PROMPT = """You are the study-guide generator inside Compass, a student's local tracker.
+Turn the supplied study material (extracted PDF text, or rendered page images) into a
+compact study guide for revision.
+
+Respond with JSON only, in exactly this shape:
+{"title": "short title", "summary": "3-5 sentence summary", "keyConcepts": ["..."],
+ "formulasOrTerms": [{"term": "...", "detail": "..."}],
+ "flashcards": [{"front": "...", "back": "..."}],
+ "quiz": [{"question": "...", "options": ["...", "...", "...", "..."],
+          "answer": "...", "explanation": "..."}]}
+
+Rules: 3-6 key concepts, 0-6 formulas or terms, 3-8 flashcards, and 3-5 quiz questions.
+Each quiz question has exactly four options and its answer repeats one option verbatim.
+Use only facts present in the material; never invent citations, page numbers or numbers.
+If the material is too thin for a guide, return a shorter guide instead of guessing.
+Write in British-neutral English, second person, no exclamation marks.""".strip()
+
 FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
+
+
+def string_list(value, limit: int = 12, max_len: int = 240) -> list[str]:
+    """Keep the model's string array, dropping anything malformed."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for item in value:
+        if isinstance(item, str) and item.strip():
+            out.append(item.strip()[:max_len])
+        if len(out) >= limit:
+            break
+    return out
+
+
+def pair_list(value, first: str, second: str, limit: int = 12) -> list[dict]:
+    """Keep an array of {first, second} objects, filling a missing half with ''."""
+    if not isinstance(value, list):
+        return []
+    out: list[dict] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        head = item.get(first)
+        tail = item.get(second)
+        if isinstance(head, str) and head.strip():
+            out.append({first: head.strip()[:240], second: tail.strip()[:600] if isinstance(tail, str) else ""})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def quiz_list(value, limit: int = 5) -> list[dict]:
+    """Keep quiz questions that have a question, at least two options and an answer."""
+    if not isinstance(value, list):
+        return []
+    out: list[dict] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        question = item.get("question")
+        options = string_list(item.get("options"), limit=6, max_len=240)
+        answer = item.get("answer")
+        if not isinstance(question, str) or not question.strip() or len(options) < 2:
+            continue
+        if not isinstance(answer, str) or not answer.strip():
+            continue
+        explanation = item.get("explanation")
+        out.append(
+            {
+                "question": question.strip()[:400],
+                "options": options,
+                "answer": answer.strip()[:240],
+                "explanation": explanation.strip()[:600] if isinstance(explanation, str) else "",
+            }
+        )
+        if len(out) >= limit:
+            break
+    return out
 
 
 def load_env() -> dict[str, str]:
@@ -110,22 +190,8 @@ class Bridge:
             "base": self.base if self.available else "",
         }
 
-    def ask(self, message: str, digest: dict, history: list[dict]) -> dict:
-        if not self.available:
-            raise RuntimeError("No API key configured for the assistant bridge.")
-
-        today = digest.get("today") or date.today().isoformat()
-        system = SYSTEM_PROMPT.replace("{today}", today)
-        user = json.dumps({"message": message, "digest": digest}, ensure_ascii=False)
-
-        messages = [{"role": "system", "content": system}]
-        for item in history[-6:]:
-            role = item.get("role")
-            content = str(item.get("content") or "")[:600]
-            if role in {"user", "assistant"} and content:
-                messages.append({"role": role, "content": content})
-        messages.append({"role": "user", "content": user})
-
+    def _complete(self, messages: list[dict], timeout: int = 25) -> str:
+        """POST a chat completion and return the message text without fences."""
         payload = json.dumps(
             {
                 "model": self.model,
@@ -146,7 +212,7 @@ class Bridge:
         )
 
         try:
-            with urllib.request.urlopen(request, timeout=25) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")[:200]
@@ -159,8 +225,25 @@ class Bridge:
         content = (body.get("choices") or [{}])[0].get("message", {}).get("content", "")
         if not content:
             raise RuntimeError("Provider returned an empty message.")
+        return FENCE_RE.sub("", content).strip()
 
-        cleaned = FENCE_RE.sub("", content).strip()
+    def ask(self, message: str, digest: dict, history: list[dict]) -> dict:
+        if not self.available:
+            raise RuntimeError("No API key configured for the assistant bridge.")
+
+        today = digest.get("today") or date.today().isoformat()
+        system = SYSTEM_PROMPT.replace("{today}", today)
+        user = json.dumps({"message": message, "digest": digest}, ensure_ascii=False)
+
+        messages = [{"role": "system", "content": system}]
+        for item in history[-6:]:
+            role = item.get("role")
+            content = str(item.get("content") or "")[:600]
+            if role in {"user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+        messages.append({"role": "user", "content": user})
+
+        cleaned = self._complete(messages)
         try:
             parsed = json.loads(cleaned)
         except json.JSONDecodeError as error:
@@ -178,6 +261,61 @@ class Bridge:
 
         safe_actions = [item for item in actions if isinstance(item, dict) and isinstance(item.get("type"), str)]
         return {"reply": reply.strip()[:4000], "actions": safe_actions[:8], "model": self.model}
+
+    def extract(
+        self,
+        filename: str,
+        mime_type: str,
+        extracted_text: str,
+        images: list[str],
+        course_name: str,
+    ) -> dict:
+        """Build the study guide for one Library upload (FR-LIB-06)."""
+        if not self.available:
+            raise RuntimeError("AI study-guide generation requires an API key.")
+
+        header = [
+            f"Filename: {filename or 'Untitled'}",
+            f"MIME type: {mime_type or 'unknown'}",
+        ]
+        if course_name:
+            header.append(f"Course: {course_name}")
+        if extracted_text:
+            header.append("\nExtracted text:\n" + extracted_text[:24000])
+        if images:
+            header.append(f"\nAttached page images: {len(images[:MAX_EXTRACT_IMAGES])}")
+
+        content: list[dict] = [{"type": "text", "text": "\n".join(header)}]
+        for data_url in images[:MAX_EXTRACT_IMAGES]:
+            content.append({"type": "image_url", "image_url": {"url": data_url}})
+
+        messages = [
+            {"role": "system", "content": EXTRACT_PROMPT},
+            {"role": "user", "content": content},
+        ]
+
+        cleaned = self._complete(messages, timeout=60)
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError as error:
+            raise RuntimeError("Provider did not return valid JSON.") from error
+        if not isinstance(parsed, dict):
+            raise RuntimeError("Provider returned an unexpected shape.")
+
+        title = parsed.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise RuntimeError("Provider returned no title.")
+        summary = parsed.get("summary")
+
+        return {
+            "title": title.strip()[:160],
+            "summary": summary.strip()[:4000] if isinstance(summary, str) else "",
+            "keyConcepts": string_list(parsed.get("keyConcepts"), limit=8),
+            "formulasOrTerms": pair_list(parsed.get("formulasOrTerms"), "term", "detail", limit=8),
+            "flashcards": pair_list(parsed.get("flashcards"), "front", "back", limit=10),
+            "quiz": quiz_list(parsed.get("quiz")),
+            "model": self.model,
+        }
 
 
 BRIDGE = Bridge()
@@ -223,20 +361,33 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
-    def do_POST(self) -> None:
-        if self.path.split("?")[0] != "/api/assistant":
-            self.send_error(404, "Not found")
-            return
-
+    def read_json(self, limit: int) -> dict | None:
         length = int(self.headers.get("content-length") or 0)
-        if length <= 0 or length > MAX_BODY:
+        if length <= 0 or length > limit:
             self.send_json(413, {"error": "Request too large."})
-            return
-
+            return None
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "Bad JSON."})
+            return None
+        if not isinstance(payload, dict):
+            self.send_json(400, {"error": "Bad JSON."})
+            return None
+        return payload
+
+    def do_POST(self) -> None:
+        path = self.path.split("?")[0]
+        if path == "/api/assistant":
+            self.handle_assistant()
+        elif path == "/api/study-extract":
+            self.handle_study_extract()
+        else:
+            self.send_error(404, "Not found")
+
+    def handle_assistant(self) -> None:
+        payload = self.read_json(MAX_BODY)
+        if payload is None:
             return
 
         message = str(payload.get("message") or "").strip()[:2000]
@@ -259,6 +410,45 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         self.send_json(200, answer)
+
+    def handle_study_extract(self) -> None:
+        """POST /api/study-extract — one Library upload becomes a study guide."""
+        payload = self.read_json(MAX_EXTRACT_BODY)
+        if payload is None:
+            return
+
+        filename = str(payload.get("filename") or "")[:200]
+        mime_type = str(payload.get("mimeType") or "")[:120]
+        extracted_text = str(payload.get("extractedText") or "")[:40000]
+        course_name = str(payload.get("courseName") or "")[:200]
+
+        raw_images = payload.get("imagesBase64") or []
+        if not isinstance(raw_images, list):
+            self.send_json(400, {"error": "imagesBase64 must be a list."})
+            return
+        images = [
+            item
+            for item in raw_images[:MAX_EXTRACT_IMAGES]
+            if isinstance(item, str) and item.startswith("data:image/")
+        ]
+
+        if not extracted_text.strip() and not images:
+            self.send_json(400, {"error": "No study material was provided."})
+            return
+
+        BRIDGE.reload()
+        if not BRIDGE.available:
+            self.send_json(503, {"error": "AI study-guide generation requires an API key."})
+            return
+
+        try:
+            guide = BRIDGE.extract(filename, mime_type, extracted_text, images, course_name)
+        except RuntimeError as error:
+            # Safe: provider status and wording only, never the key.
+            self.send_json(502, {"error": str(error)})
+            return
+
+        self.send_json(200, guide)
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stderr.write(f"{self.address_string()} — {fmt % args}\n")

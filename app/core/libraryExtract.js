@@ -4,6 +4,10 @@
 // payload stays under 500 KB. PDFs are read page by page with pdf.js; a
 // PDF with no selectable text has its first pages rendered to JPEGs.
 
+// Must match the pdf.js build imported in index.html (FR-LIB-05).
+const PDFJS_VERSION = '4.8.69';
+const PDFJS_WORKER_SRC = `https://unpkg.com/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.mjs`;
+
 const MAX_EDGE = 1600;
 const MAX_IMAGE_BYTES = 500 * 1024;
 const FIRST_PAGE_SCALE = 1.5;
@@ -77,8 +81,18 @@ async function preprocessImage(file) {
   return blob;
 }
 
+/** pdf.js refuses to parse without a worker URL; index.html sets it too, but a
+ *  preview or an early call may run before that module finishes. */
+export function ensurePdfWorker() {
+  const lib = window.pdfjsLib;
+  if (!lib || typeof lib.getDocument !== 'function') return false;
+  if (!lib.GlobalWorkerOptions) lib.GlobalWorkerOptions = {};
+  if (!lib.GlobalWorkerOptions.workerSrc) lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
+  return true;
+}
+
 async function getPdfDocument(file) {
-  if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== 'function') {
+  if (!ensurePdfWorker()) {
     throw new Error('pdf.js is not loaded.');
   }
   const data = await file.arrayBuffer();
@@ -110,7 +124,7 @@ async function extractPdf(file) {
       const text = await pageText(page);
       if (text) chunks.push(text);
     }
-    if (chunks.length) return { text: chunks.join('\n\n'), imagesBase64: [] };
+    if (chunks.length) return { extractedText: chunks.join('\n\n'), imagesBase64: [] };
     // No selectable text: send the first few rendered pages as images.
     const imagesBase64 = [];
     const count = Math.min(FIRST_PAGE_COUNT, doc.numPages);
@@ -120,7 +134,7 @@ async function extractPdf(file) {
       const blob = await blobUnderLimit(canvas, MAX_IMAGE_BYTES);
       if (blob) imagesBase64.push(await blobToDataUrl(blob));
     }
-    return { text: '', imagesBase64 };
+    return { extractedText: '', imagesBase64 };
   } finally {
     await doc.destroy();
   }

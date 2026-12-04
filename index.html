@@ -16,6 +16,10 @@
     <script type="module">
       try {
         const pdfjsLib = await import('https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.min.mjs');
+        // pdf.js will not parse without a worker, and the worker must come from
+        // the same version as the main module (FR-LIB-05).
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs';
         window.pdfjsLib = pdfjsLib;
       } catch (error) {}
     </script>
